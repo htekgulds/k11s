@@ -1,110 +1,171 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import "@xterm/xterm/css/xterm.css";
 import {
   execPodShell,
   execPodStdin,
   execPodStop,
+  execPodResize,
   onShellOutput,
 } from "../../api";
 import { cn } from "../../utils/cn";
 
+function decodeBase64(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+const THEME = {
+  background: "#020408",
+  foreground: "#c8d6e5",
+  cursor: "#39ff8a",
+  cursorAccent: "#020408",
+  selectionBackground: "#1e3a5288",
+};
+
 export function ShellTab({ obj, clusterId }) {
-  const [sessionId, setSessionId] = useState(null);
-  const [lines, setLines] = useState([]);
-  const [running, setRunning] = useState(false);
-  const [cmd, setCmd] = useState("");
-  const [error, setError] = useState(null);
-  const inputRef = useRef(null);
-  const scrollRef = useRef(null);
+  const containers = (obj.containers || []).map((c) => c.name).filter(Boolean);
+  const [container, setContainer] = useState(containers[0] || "");
+  const [status, setStatus] = useState("idle"); // idle | connecting | running | ended | error
 
-  const startShell = useCallback(async () => {
-    setRunning(true);
-    setError(null);
-    setLines([{ type: "info", data: "Connecting…" }]);
-    try {
-      const sid = await execPodShell(clusterId, obj.namespace, obj.name, null);
-      setSessionId(sid);
-      setLines([
-        {
-          type: "info",
-          data: `Session ${sid.slice(0, 12)}… started. Type commands below.`,
-        },
-      ]);
-      setTimeout(() => inputRef.current?.focus(), 100);
-    } catch (err) {
-      setError(String(err));
-      setLines([{ type: "error", data: `Failed: ${err}` }]);
-      setRunning(false);
-    }
-  }, [clusterId, obj.name, obj.namespace]);
+  const hostRef = useRef(null);
+  const termRef = useRef(null);
+  const fitRef = useRef(null);
+  const sessionRef = useRef(null);
+  // Output can arrive before execPodShell() resolves with the session id;
+  // buffer it while connecting and flush once the id is known.
+  const pendingRef = useRef(null);
+  const handleRef = useRef(null);
 
-  // Listen for shell-output events
+  // ── Terminal instance (one per tab) ───────────────────────────────────
   useEffect(() => {
-    let unlisten = null;
-    onShellOutput((payload) => {
-      if (payload.session_id !== sessionId) return;
-      if (payload.type === "stdout" || payload.type === "stderr") {
-        setLines((prev) => [...prev, { type: payload.type, data: payload.data }]);
-      } else if (payload.type === "exit") {
-        setLines((prev) => [
-          ...prev,
-          { type: "info", data: "--- session ended ---" },
-        ]);
-        setRunning(false);
-        setSessionId(null);
-      }
-    }).then((fn) => {
-      unlisten = fn;
+    const term = new Terminal({
+      fontFamily: "'JetBrains Mono', monospace",
+      fontSize: 12,
+      lineHeight: 1.2,
+      cursorBlink: true,
+      scrollback: 5000,
+      theme: THEME,
     });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(hostRef.current);
+    fit.fit();
+    termRef.current = term;
+    fitRef.current = fit;
+
+    const dataSub = term.onData((d) => {
+      if (sessionRef.current) execPodStdin(sessionRef.current, d).catch(() => {});
+    });
+    const resizeSub = term.onResize(({ cols, rows }) => {
+      if (sessionRef.current) execPodResize(sessionRef.current, cols, rows).catch(() => {});
+    });
+
+    const ro = new ResizeObserver(() => {
+      try { fit.fit(); } catch { /* host not visible */ }
+    });
+    ro.observe(hostRef.current);
+
     return () => {
+      ro.disconnect();
+      dataSub.dispose();
+      resizeSub.dispose();
+      term.dispose();
+      termRef.current = null;
+    };
+  }, []);
+
+  // ── Output events ─────────────────────────────────────────────────────
+  useEffect(() => {
+    const handle = (payload) => {
+      const term = termRef.current;
+      if (!term) return;
+      if (payload.type === "data") {
+        term.write(decodeBase64(payload.data));
+      } else if (payload.type === "exit") {
+        sessionRef.current = null;
+        term.write("\r\n\x1b[2m--- session ended ---\x1b[0m\r\n");
+        setStatus("ended");
+      }
+    };
+
+    handleRef.current = handle;
+
+    let unlisten = null;
+    let cancelled = false;
+    onShellOutput((payload) => {
+      if (pendingRef.current) {
+        pendingRef.current.push(payload);
+        return;
+      }
+      if (payload.session_id === sessionRef.current) handle(payload);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+
+    return () => {
+      cancelled = true;
       unlisten?.();
     };
-  }, [sessionId]);
+  }, []);
 
-  // Auto-scroll to bottom
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [lines]);
+  // ── Stop session on unmount ───────────────────────────────────────────
+  useEffect(() => () => {
+    if (sessionRef.current) execPodStop(sessionRef.current).catch(() => {});
+  }, []);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (sessionId) {
-        execPodStop(sessionId).catch(() => {});
+  const startShell = useCallback(async () => {
+    const term = termRef.current;
+    if (!term) return;
+    term.reset();
+    try { fitRef.current?.fit(); } catch { /* ignore */ }
+    term.write(`\x1b[2mConnecting to ${obj.namespace}/${obj.name}${container ? ` (${container})` : ""}…\x1b[0m\r\n`);
+    setStatus("connecting");
+    pendingRef.current = [];
+    try {
+      const sid = await execPodShell(
+        clusterId, obj.namespace, obj.name, container || null, term.cols, term.rows,
+      );
+      // Tab closed while connecting: drop the orphaned session.
+      if (termRef.current !== term) {
+        execPodStop(sid).catch(() => {});
+        return;
       }
-    };
+      sessionRef.current = sid;
+      setStatus("running");
+      const queued = pendingRef.current || [];
+      pendingRef.current = null;
+      queued.filter((p) => p.session_id === sid).forEach((p) => handleRef.current?.(p));
+      term.focus();
+    } catch (err) {
+      pendingRef.current = null;
+      if (termRef.current !== term) return;
+      term.write(`\x1b[31mFailed: ${err}\x1b[0m\r\n`);
+      setStatus("error");
+    }
+  }, [clusterId, obj.name, obj.namespace, container]);
+
+  // ── Auto-connect when the tab opens ───────────────────────────────────
+  useEffect(() => {
+    startShell();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!sessionId || !cmd.trim()) return;
-    const text = cmd + "\n";
-    setCmd("");
-    try {
-      await execPodStdin(sessionId, text);
-    } catch (err) {
-      setLines((prev) => [...prev, { type: "error", data: `Stdin error: ${err}` }]);
-    }
-  };
+  const stopShell = useCallback(() => {
+    const sid = sessionRef.current;
+    if (!sid) return;
+    sessionRef.current = null;
+    execPodStop(sid).catch(() => {});
+    termRef.current?.write("\r\n\x1b[2m--- session stopped ---\x1b[0m\r\n");
+    setStatus("ended");
+  }, []);
 
-  const handleKeyDown = (e) => {
-    // Ctrl+C -> send interrupt signal
-    if (e.ctrlKey && (e.key === "c" || e.key === "C")) {
-      e.preventDefault();
-      if (sessionId) {
-        execPodStdin(sessionId, "\x03").catch(() => {});
-      }
-    }
-    // Ctrl+D -> close session
-    if (e.ctrlKey && (e.key === "d" || e.key === "D")) {
-      e.preventDefault();
-      if (sessionId) {
-        execPodStdin(sessionId, "\x04").catch(() => {});
-      }
-    }
-  };
+  const running = status === "running";
+  const busy = status === "connecting";
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -117,29 +178,27 @@ export function ShellTab({ obj, clusterId }) {
           "text-[0.59rem] uppercase tracking-[0.1em] font-mono",
           running ? "text-[#39ff8a]" : "text-[#556]"
         )}>
-          {running ? "🟢 shell" : "⏹ shell"}
+          {running ? "● shell" : busy ? "… connecting" : "○ shell"}
         </span>
-        {!running && !error && (
-          <button
-            type="button"
-            onClick={startShell}
+
+        {containers.length > 1 && (
+          <select
+            value={container}
+            onChange={(e) => setContainer(e.target.value)}
+            disabled={running || busy}
             className={cn(
-              "ml-auto px-2 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
-              "bg-transparent border border-[#0e1f2e] text-[#39ff8a]",
-              "hover:bg-[#0a1420] hover:border-[#1a3a4a]"
+              "px-1.5 py-[2px] rounded text-[0.67rem] font-mono outline-none",
+              "bg-[#080e18] border border-[#0e1f2e] text-[#7dd3fc] disabled:opacity-50"
             )}
           >
-            ▶ start
-          </button>
+            {containers.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
         )}
-        {sessionId && (
+
+        {running ? (
           <button
             type="button"
-            onClick={() => {
-              execPodStop(sessionId).catch(() => {});
-              setSessionId(null);
-              setRunning(false);
-            }}
+            onClick={stopShell}
             className={cn(
               "ml-auto px-2 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
               "bg-transparent border border-[#3a1a1a] text-[#ff6b6b]",
@@ -148,70 +207,26 @@ export function ShellTab({ obj, clusterId }) {
           >
             ■ stop
           </button>
-        )}
-      </div>
-
-      {/* Terminal output */}
-      <div
-        ref={scrollRef}
-        className={cn(
-          "flex-1 overflow-auto p-[8px_13px] bg-[#020408]"
-        )}
-      >
-        <pre className={cn(
-          "m-0 font-mono text-[0.71rem] leading-[1.7] whitespace-pre-wrap break-all"
-        )}>
-          {lines.length === 0 ? (
-            <span className="text-[#1e3a52]">
-              {error ? "Connection failed" : 'Press "▶ start" to open a shell'}
-            </span>
-          ) : (
-            lines.map((line, i) => {
-              const color =
-                line.type === "stderr"
-                  ? "#ff6b6b"
-                  : line.type === "error"
-                  ? "#ff4444"
-                  : line.type === "info"
-                  ? "#1e3a52"
-                  : "#bcc"; // stdout
-              return (
-                <span key={i} className="block">
-                  <span style={{ color }}>{line.data}</span>
-                </span>
-              );
-            })
-          )}
-        </pre>
-      </div>
-
-      {/* Command input */}
-      {sessionId && (
-        <form
-          onSubmit={handleSubmit}
-          className={cn(
-            "flex border-t border-[#0a1018] bg-[#020408] flex-shrink-0"
-          )}
-        >
-          <span className={cn(
-            "px-[10px] py-[6px] font-mono text-[0.7rem] select-none",
-            "text-[#39ff8a]"
-          )}>
-            $
-          </span>
-          <input
-            ref={inputRef}
-            value={cmd}
-            onChange={(e) => setCmd(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="type a command…"
+        ) : (
+          <button
+            type="button"
+            onClick={startShell}
+            disabled={busy}
             className={cn(
-              "flex-1 bg-transparent border-none outline-none",
-              "text-[#ccd] font-mono text-[0.72rem] px-1 py-[6px]"
+              "ml-auto px-2 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
+              "bg-transparent border border-[#0e1f2e] text-[#39ff8a]",
+              "hover:bg-[#0a1420] hover:border-[#1a3a4a] disabled:opacity-50"
             )}
-          />
-        </form>
-      )}
+          >
+            ↻ restart
+          </button>
+        )}
+      </div>
+
+      {/* Terminal */}
+      <div className="flex-1 min-h-0 bg-[#020408] p-[6px_8px]">
+        <div ref={hostRef} className="w-full h-full" />
+      </div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ use commands::resources::{list_nodes, list_deployments, list_statefulsets, list_
 use commands::pod::list_pods;
 use commands::logs::{get_pod_logs, start_log_stream, stop_log_stream};
 use commands::port_forward::{start_port_forward, stop_port_forward, list_port_forwards};
-use commands::exec::{exec_pod_shell, exec_pod_stdin, exec_pod_stop};
+use commands::exec::{exec_pod_resize, exec_pod_shell, exec_pod_stdin, exec_pod_stop};
 use commands::rollout::rollout_action;
 use commands::yaml::{get_yaml, apply_yaml, read_dropped_file};
 use commands::describe::describe_resource;
@@ -128,6 +128,7 @@ pub fn run() {
             exec_pod_shell,
             exec_pod_stdin,
             exec_pod_stop,
+            exec_pod_resize,
             // Port forwarding
             start_port_forward,
             stop_port_forward,

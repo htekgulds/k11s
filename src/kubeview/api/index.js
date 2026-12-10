@@ -10,7 +10,7 @@ export {
 } from "./resources";
 
 export {
-  execPodShell, execPodStdin, execPodStop, onShellOutput,
+  execPodShell, execPodStdin, execPodStop, execPodResize, onShellOutput,
 } from "./exec";
 
 export {

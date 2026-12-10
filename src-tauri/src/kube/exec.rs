@@ -1,119 +1,107 @@
 use std::collections::HashMap;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command;
-use tokio::sync::Mutex;
+use base64::Engine;
+use futures::channel::mpsc::Sender;
+use futures::SinkExt;
+use k8s_openapi::api::core::v1::Pod;
+use kube::api::{Api, AttachParams, AttachedProcess, TerminalSize};
 use tauri::Emitter;
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::Mutex;
+
+use super::client::make_client;
+
+type ShellStdin = Pin<Box<dyn AsyncWrite + Send>>;
 
 struct ShellSession {
-    stdin: tokio::process::ChildStdin,
-    child: tokio::process::Child,
+    stdin: ShellStdin,
+    resize: Option<Sender<TerminalSize>>,
+    process: AttachedProcess,
 }
 
 static NEXT_SHELL_ID: AtomicU64 = AtomicU64::new(1);
 
 fn shell_sessions() -> &'static Mutex<HashMap<String, ShellSession>> {
-    static SESSIONS: OnceLock<Mutex<HashMap<String, ShellSession>>> =
-        OnceLock::new();
+    static SESSIONS: OnceLock<Mutex<HashMap<String, ShellSession>>> = OnceLock::new();
     SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Start an interactive shell session in a pod container.
-/// Returns a session_id string used for subsequent stdin writes and cleanup.
+fn emit(app: &tauri::AppHandle, session_id: &str, kind: &str, data: Option<String>) {
+    let _ = app.emit(
+        "shell-output",
+        serde_json::json!({ "session_id": session_id, "type": kind, "data": data }),
+    );
+}
+
+/// Start an interactive TTY shell in a pod container via the Kubernetes exec
+/// API (WebSocket). Output is streamed as base64-encoded raw bytes in
+/// "shell-output" events (`type: "data"`), followed by `type: "exit"`.
 pub(crate) async fn exec_pod_shell(
     context: Option<String>,
     namespace: String,
     pod: String,
     container: Option<String>,
+    cols: Option<u16>,
+    rows: Option<u16>,
     app_handle: tauri::AppHandle,
 ) -> Result<String, String> {
+    let client = make_client(context).await?;
+    let pods: Api<Pod> = Api::namespaced(client, &namespace);
+
+    // With a TTY, stderr is merged into stdout (the API rejects both).
+    let mut params = AttachParams::interactive_tty();
+    if let Some(c) = container {
+        params = params.container(c);
+    }
+
+    // Prefer bash, fall back to sh
+    let command = [
+        "sh",
+        "-c",
+        "export TERM=xterm-256color; if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi",
+    ];
+    let mut process = pods
+        .exec(&pod, command, &params)
+        .await
+        .map_err(|e| format!("Failed to exec into {namespace}/{pod}: {e}"))?;
+
+    let stdin = process.stdin().ok_or("Failed to capture stdin")?;
+    let mut stdout = process.stdout().ok_or("Failed to capture stdout")?;
+    let mut resize = process.terminal_size();
+
+    if let (Some(tx), Some(width), Some(height)) = (resize.as_mut(), cols, rows) {
+        let _ = tx.send(TerminalSize { width, height }).await;
+    }
+
     let session_id = format!("shell-{}", NEXT_SHELL_ID.fetch_add(1, Ordering::Relaxed));
 
-    // Build `kubectl exec -i <pod> -n <ns> [-c <container>] -- sh`
-    let mut cmd = Command::new("kubectl");
-    if let Some(ref ctx) = context {
-        cmd.arg("--context").arg(ctx);
-    }
-    cmd.arg("exec")
-        .arg("-i")
-        .arg(&pod)
-        .arg("-n")
-        .arg(&namespace);
-    if let Some(ref c) = container {
-        cmd.arg("-c").arg(c);
-    }
-    // Try bash first, fall back to sh
-    cmd.arg("--")
-        .args(["sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"]);
+    // Register before the reader starts so an immediate exit can clean up.
+    shell_sessions().lock().await.insert(
+        session_id.clone(),
+        ShellSession { stdin: Box::pin(stdin), resize, process },
+    );
 
-    cmd.stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-
-    let mut child = cmd.spawn().map_err(|e| format!("Failed to spawn kubectl exec: {e}"))?;
-
-    let stdin = child.stdin.take().ok_or("Failed to capture stdin")?;
-    let stdout = child.stdout.take().ok_or("Failed to capture stdout")?;
-    let stderr = child.stderr.take().ok_or("Failed to capture stderr")?;
-
-    // Spawn stdout reader ─ emits "shell-output" events (type: "stdout")
-    let sid_out = session_id.clone();
-    let ah_out = app_handle.clone();
+    let sid = session_id.clone();
     tokio::spawn(async move {
-        let reader = BufReader::new(stdout);
-        let mut lines = reader.lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            let _ = ah_out.emit(
-                "shell-output",
-                serde_json::json!({
-                    "session_id": sid_out,
-                    "type": "stdout",
-                    "data": line,
-                }),
-            );
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let mut buf = vec![0u8; 16 * 1024];
+        loop {
+            match stdout.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => emit(&app_handle, &sid, "data", Some(b64.encode(&buf[..n]))),
+            }
         }
-        // stdout closed → process exited
-        let _ = ah_out.emit(
-            "shell-output",
-            serde_json::json!({
-                "session_id": sid_out,
-                "type": "exit",
-                "data": null,
-            }),
-        );
+        shell_sessions().lock().await.remove(&sid);
+        emit(&app_handle, &sid, "exit", None);
     });
-
-    // Spawn stderr reader ─ emits "shell-output" events (type: "stderr")
-    let sid_err = session_id.clone();
-    let ah_err = app_handle.clone();
-    tokio::spawn(async move {
-        let reader = BufReader::new(stderr);
-        let mut lines = reader.lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            let _ = ah_err.emit(
-                "shell-output",
-                serde_json::json!({
-                    "session_id": sid_err,
-                    "type": "stderr",
-                    "data": line,
-                }),
-            );
-        }
-    });
-
-    // Register session
-    let session = ShellSession { stdin, child };
-    shell_sessions()
-        .lock()
-        .await
-        .insert(session_id.clone(), session);
 
     Ok(session_id)
 }
 
-/// Write data (e.g. a command line) to the shell's stdin.
+/// Write raw input (keystrokes / pasted text) to the shell's stdin.
 pub(crate) async fn exec_pod_stdin(session_id: String, data: String) -> Result<(), String> {
     let mut sessions = shell_sessions().lock().await;
     let session = sessions
@@ -132,20 +120,29 @@ pub(crate) async fn exec_pod_stdin(session_id: String, data: String) -> Result<(
     Ok(())
 }
 
-/// Terminate a shell session by closing its stdin and killing the process.
-pub(crate) async fn exec_pod_stop(session_id: String) -> Result<(), String> {
+/// Propagate a terminal resize to the remote TTY.
+pub(crate) async fn exec_pod_resize(session_id: String, cols: u16, rows: u16) -> Result<(), String> {
     let mut sessions = shell_sessions().lock().await;
-    if let Some(mut session) = sessions.remove(&session_id) {
-        // Closing stdin signals EOF to the shell process
-        let _ = session.stdin.shutdown().await;
-        // Kill the child process
-        let _ = session.child.start_kill();
-        // Reap in background
-        tokio::spawn(async move {
-            let _ = session.child.wait().await;
-        });
-        Ok(())
-    } else {
-        Err("Session not found".to_string())
+    let session = sessions
+        .get_mut(&session_id)
+        .ok_or_else(|| "Shell session not found".to_string())?;
+    if let Some(tx) = session.resize.as_mut() {
+        tx.send(TerminalSize { width: cols, height: rows })
+            .await
+            .map_err(|e| format!("Failed to resize terminal: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Terminate a shell session: close stdin and abort the exec connection.
+pub(crate) async fn exec_pod_stop(session_id: String) -> Result<(), String> {
+    let session = shell_sessions().lock().await.remove(&session_id);
+    match session {
+        Some(mut s) => {
+            let _ = s.stdin.shutdown().await;
+            s.process.abort();
+            Ok(())
+        }
+        None => Err("Session not found".to_string()),
     }
 }
