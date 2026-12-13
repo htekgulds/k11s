@@ -10,8 +10,9 @@ pub(crate) async fn get_pod_logs(
     namespace: String,
     previous: bool,
     container: Option<String>,
+    tail_lines: Option<i64>,
 ) -> Result<kube::PodLogsResponse, String> {
-    kube::get_pod_logs(context, name, namespace, previous, container).await
+    kube::get_pod_logs(context, name, namespace, previous, container, tail_lines).await
 }
 
 #[tauri::command]
@@ -23,13 +24,18 @@ pub(crate) async fn start_log_stream(
     name: String,
     previous: bool,
     container: Option<String>,
+    tail_lines: Option<i64>,
 ) -> Result<(), String> {
     let cancel = CancellationToken::new();
     let key = format!("{namespace}/{name}");
-    state.streams.lock().map_err(|e| e.to_string())?.insert(key.clone(), cancel.clone());
+    let old = state.streams.lock().map_err(|e| e.to_string())?.insert(key, cancel.clone());
+    if let Some(old) = old {
+        old.cancel();
+    }
 
     tokio::spawn(async move {
-        kube::stream_pod_logs(app, context, name, namespace, previous, container, cancel).await;
+        kube::stream_pod_logs(app, context, name, namespace, previous, container, tail_lines, cancel)
+            .await;
     });
 
     Ok(())
