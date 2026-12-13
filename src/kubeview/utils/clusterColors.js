@@ -1,16 +1,14 @@
 export const CLUSTER_COLORS = [
-  "#ff4d4d",
-  "#fb923c",
-  "#f5c518",
-  "#39ff8a",
-  "#7dd3fc",
-  "#c4b5fd",
-  "#f9a8d4",
-  "#67e8f9",
-  "#86efac",
-  "#fde68a",
-  "#fdba74",
-  "#a5f3fc",
+  "#1b84ff",
+  "#12aa48",
+  "#8657f4",
+  "#d69600",
+  "#e81e50",
+  "#0ea5e9",
+  "#d9468f",
+  "#ea580c",
+  "#0891b2",
+  "#65a30d",
 ];
 
 function hashString(s) {

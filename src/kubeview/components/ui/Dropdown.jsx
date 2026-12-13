@@ -21,18 +21,18 @@ export function Dropdown({ value, options, onChange, className }) {
         onClick={() => setOpen((o) => !o)}
         className={cn(
           "w-full flex items-center gap-2 px-2 py-1 rounded",
-          "bg-[#080e18] border border-[#0e1f2e] text-[#7dd3fc]",
-          "text-[0.68rem] font-mono outline-none cursor-pointer",
-          "hover:bg-[#0a1420] transition-colors whitespace-nowrap"
+          "bg-surface-2 border border-line-strong text-primary",
+          "text-xs outline-none cursor-pointer",
+          "hover:bg-surface-2 transition-colors whitespace-nowrap"
         )}
       >
         <span className="truncate flex-1">{value}</span>
-        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[1rem] text-[#1e3a52]">▾</span>
+        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[1rem] text-faint">▾</span>
       </button>
       {open && (
         <div className={cn(
           "absolute top-full left-0 right-0 z-[100] mt-1 rounded",
-          "bg-[#0a1420] border border-[#0e1f2e] max-h-[200px] overflow-y-auto"
+          "bg-surface-2 border border-line-strong max-h-[200px] overflow-y-auto"
         )}>
           {options.map((opt) => (
             <button
@@ -40,11 +40,11 @@ export function Dropdown({ value, options, onChange, className }) {
               type="button"
               onClick={() => { onChange(opt); setOpen(false); }}
               className={cn(
-                "w-full text-left px-2 py-1 font-mono text-[0.68rem] cursor-pointer",
-                "hover:bg-[#0a1828] transition-colors",
+                "w-full text-left px-2 py-1 text-xs cursor-pointer",
+                "hover:bg-surface-2 transition-colors",
                 opt === value
-                  ? "bg-[#0e1f2e] text-[#7dd3fc]"
-                  : "text-[#3a5878]"
+                  ? "bg-surface-2 text-primary"
+                  : "text-muted"
               )}
             >
               {opt}

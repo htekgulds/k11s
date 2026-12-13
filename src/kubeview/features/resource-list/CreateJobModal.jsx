@@ -98,27 +98,27 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
       <div
         className={cn(
           "w-[min(560px,92vw)] max-h-[85vh] flex flex-col overflow-hidden",
-          "bg-[#0a0f18] border border-[#0e1f2e] rounded-lg",
+          "bg-surface border border-line-strong rounded-lg",
           "shadow-[0_24px_64px_rgba(0,0,0,0.95)]"
         )}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className={cn(
-          "px-[14px] py-[10px] border-b border-[#0a1420]",
+          "px-[14px] py-[10px] border-b border-line",
           "flex items-center gap-[9px] flex-shrink-0"
         )}>
-          <Play size={14} color="#39ff8a" />
-          <span className="text-[0.71rem] text-[#39ff8a] font-mono">
+          <Play size={14} color="rgb(var(--success))" />
+          <span className="text-[13px] text-success ">
             Create Job
           </span>
           <button
             type="button"
             onClick={handleClose}
             className={cn(
-              "ml-auto px-[8px] py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
-              "bg-transparent border border-[#1a1a2e] text-[#4a7a8a]",
-              "hover:bg-[#0a1420] hover:border-[#1a3a4a] hover:text-[#7dd3fc]"
+              "ml-auto px-[8px] py-[2px] rounded text-xs cursor-pointer",
+              "bg-transparent border border-line-strong text-muted",
+              "hover:bg-surface-2 hover:border-line-strong hover:text-primary"
             )}
           >
             ✕ close
@@ -132,7 +132,7 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
               {/* Name */}
               <div>
                 <label className={cn(
-                  "block mb-[3px] font-mono text-[0.65rem] text-[#4a7a8a]"
+                  "block mb-[3px] text-xs text-muted"
                 )}>
                   Name *
                 </label>
@@ -142,9 +142,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                   onChange={(e) => setName(e.target.value)}
                   placeholder="my-job"
                   className={cn(
-                    "w-full box-border px-[8px] py-[5px] rounded text-[0.72rem] font-mono outline-none",
-                    "bg-[#080e18] border border-[#0e1f2e] text-[#bcc]",
-                    "focus:border-[#39ff8a]"
+                    "w-full box-border px-[8px] py-[5px] rounded text-[13px] outline-none",
+                    "bg-surface-2 border border-line-strong text-fg",
+                    "focus:border-success/40"
                   )}
                 />
               </div>
@@ -152,7 +152,7 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
               {/* Image */}
               <div>
                 <label className={cn(
-                  "block mb-[3px] font-mono text-[0.65rem] text-[#4a7a8a]"
+                  "block mb-[3px] text-xs text-muted"
                 )}>
                   Image *
                 </label>
@@ -162,9 +162,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                   onChange={(e) => setImage(e.target.value)}
                   placeholder="busybox:1.36"
                   className={cn(
-                    "w-full box-border px-[8px] py-[5px] rounded text-[0.72rem] font-mono outline-none",
-                    "bg-[#080e18] border border-[#0e1f2e] text-[#bcc]",
-                    "focus:border-[#39ff8a]"
+                    "w-full box-border px-[8px] py-[5px] rounded text-[13px] outline-none",
+                    "bg-surface-2 border border-line-strong text-fg",
+                    "focus:border-success/40"
                   )}
                 />
               </div>
@@ -172,7 +172,7 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
               {/* Command (optional) */}
               <div>
                 <label className={cn(
-                  "block mb-[3px] font-mono text-[0.65rem] text-[#4a7a8a]"
+                  "block mb-[3px] text-xs text-muted"
                 )}>
                   Command (optional)
                 </label>
@@ -182,9 +182,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                   onChange={(e) => setCommand(e.target.value)}
                   placeholder="/bin/sh -c echo hello"
                   className={cn(
-                    "w-full box-border px-[8px] py-[5px] rounded text-[0.72rem] font-mono outline-none",
-                    "bg-[#080e18] border border-[#0e1f2e] text-[#bcc]",
-                    "focus:border-[#39ff8a]"
+                    "w-full box-border px-[8px] py-[5px] rounded text-[13px] outline-none",
+                    "bg-surface-2 border border-line-strong text-fg",
+                    "focus:border-success/40"
                   )}
                 />
               </div>
@@ -193,7 +193,7 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
               <div className="flex gap-[10px]">
                 <div className="flex-1">
                   <label className={cn(
-                    "block mb-[3px] font-mono text-[0.65rem] text-[#4a7a8a]"
+                    "block mb-[3px] text-xs text-muted"
                   )}>
                     Backoff Limit
                   </label>
@@ -203,15 +203,15 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                     onChange={(e) => setBackoffLimit(parseInt(e.target.value, 10) || 0)}
                     min={0}
                     className={cn(
-                      "w-full box-border px-[8px] py-[5px] rounded text-[0.72rem] font-mono outline-none",
-                      "bg-[#080e18] border border-[#0e1f2e] text-[#bcc]",
-                      "focus:border-[#39ff8a]"
+                      "w-full box-border px-[8px] py-[5px] rounded text-[13px] outline-none",
+                      "bg-surface-2 border border-line-strong text-fg",
+                      "focus:border-success/40"
                     )}
                   />
                 </div>
                 <div className="flex-1">
                   <label className={cn(
-                    "block mb-[3px] font-mono text-[0.65rem] text-[#4a7a8a]"
+                    "block mb-[3px] text-xs text-muted"
                   )}>
                     Restart Policy
                   </label>
@@ -219,9 +219,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                     value={restartPolicy}
                     onChange={(e) => setRestartPolicy(e.target.value)}
                     className={cn(
-                      "w-full box-border px-[8px] py-[5px] rounded text-[0.72rem] font-mono outline-none",
-                      "bg-[#080e18] border border-[#0e1f2e] text-[#bcc]",
-                      "focus:border-[#39ff8a]"
+                      "w-full box-border px-[8px] py-[5px] rounded text-[13px] outline-none",
+                      "bg-surface-2 border border-line-strong text-fg",
+                      "focus:border-success/40"
                     )}
                   >
                     <option value="Never">Never</option>
@@ -234,7 +234,7 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
               <div className="flex gap-[10px]">
                 <div className="flex-1">
                   <label className={cn(
-                    "block mb-[3px] font-mono text-[0.65rem] text-[#4a7a8a]"
+                    "block mb-[3px] text-xs text-muted"
                   )}>
                     Parallelism (optional)
                   </label>
@@ -245,15 +245,15 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                     placeholder="1"
                     min={1}
                     className={cn(
-                      "w-full box-border px-[8px] py-[5px] rounded text-[0.72rem] font-mono outline-none",
-                      "bg-[#080e18] border border-[#0e1f2e] text-[#bcc]",
-                      "focus:border-[#39ff8a]"
+                      "w-full box-border px-[8px] py-[5px] rounded text-[13px] outline-none",
+                      "bg-surface-2 border border-line-strong text-fg",
+                      "focus:border-success/40"
                     )}
                   />
                 </div>
                 <div className="flex-1">
                   <label className={cn(
-                    "block mb-[3px] font-mono text-[0.65rem] text-[#4a7a8a]"
+                    "block mb-[3px] text-xs text-muted"
                   )}>
                     Completions (optional)
                   </label>
@@ -264,9 +264,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                     placeholder="1"
                     min={1}
                     className={cn(
-                      "w-full box-border px-[8px] py-[5px] rounded text-[0.72rem] font-mono outline-none",
-                      "bg-[#080e18] border border-[#0e1f2e] text-[#bcc]",
-                      "focus:border-[#39ff8a]"
+                      "w-full box-border px-[8px] py-[5px] rounded text-[13px] outline-none",
+                      "bg-surface-2 border border-line-strong text-fg",
+                      "focus:border-success/40"
                     )}
                   />
                 </div>
@@ -275,7 +275,7 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
               {/* TTL Seconds After Finished (optional) */}
               <div>
                 <label className={cn(
-                  "block mb-[3px] font-mono text-[0.65rem] text-[#4a7a8a]"
+                  "block mb-[3px] text-xs text-muted"
                 )}>
                   TTL Seconds After Finished (optional)
                 </label>
@@ -286,9 +286,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                   placeholder="300"
                   min={0}
                   className={cn(
-                    "w-full box-border px-[8px] py-[5px] rounded text-[0.72rem] font-mono outline-none",
-                    "bg-[#080e18] border border-[#0e1f2e] text-[#bcc]",
-                    "focus:border-[#39ff8a]"
+                    "w-full box-border px-[8px] py-[5px] rounded text-[13px] outline-none",
+                    "bg-surface-2 border border-line-strong text-fg",
+                    "focus:border-success/40"
                   )}
                 />
               </div>
@@ -297,19 +297,19 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
             /* YAML preview */
             <div>
               <pre className={cn(
-                "m-0 font-mono text-[0.71rem] leading-[1.9] whitespace-pre-wrap",
-                "bg-[#020408] border border-[#0e1f2e] rounded p-[10px]",
+                "m-0 text-[13px] leading-[1.9] whitespace-pre-wrap",
+                "bg-surface border border-line-strong rounded p-[10px]",
                 "max-h-[400px] overflow-auto"
               )}>
                 {jobYaml.split("\n").map((line, i) => {
                   const ind = line.match(/^(\s*)/)?.[1]?.length ?? 0;
-                  let c = "#4a7a8a";
-                  if (line.trim().startsWith("#")) c = "#1e3a52";
-                  else if (ind === 0 && /\w+:/.test(line)) c = "#7dd3fc";
-                  else if (ind <= 2 && /\w+:/.test(line)) c = "#c4b5fd";
-                  else if (/\w+:/.test(line)) c = "#a5f3fc";
-                  else if (/^(\s*)-/.test(line)) c = "#86efac";
-                  else c = "#fde68a";
+                  let c = "rgb(var(--muted))";
+                  if (line.trim().startsWith("#")) c = "rgb(var(--faint))";
+                  else if (ind === 0 && /\w+:/.test(line)) c = "rgb(var(--primary))";
+                  else if (ind <= 2 && /\w+:/.test(line)) c = "rgb(var(--info))";
+                  else if (/\w+:/.test(line)) c = "rgb(var(--primary))";
+                  else if (/^(\s*)-/.test(line)) c = "rgb(var(--success))";
+                  else c = "rgb(var(--warning))";
                   return (
                     <span key={i} className="block" style={{ color: c }}>
                       {line}
@@ -320,10 +320,10 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
 
               {result && (
                 <div className={cn(
-                  "mt-[10px] p-[8px_10px] rounded font-mono text-[0.68rem]",
+                  "mt-[10px] p-[8px_10px] rounded text-xs",
                   result.ok
-                    ? "bg-[#0a2a10] border border-[#1a5a20] text-[#39ff8a]"
-                    : "bg-[#2a0808] border border-[#5a1010] text-[#ff6b6b]"
+                    ? "bg-success/10 border border-success/30 text-success"
+                    : "bg-danger/10 border border-danger/30 text-danger"
                 )}>
                   {result.ok ? "✅ " : "❌ "}{result.message}
                 </div>
@@ -334,7 +334,7 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
 
         {/* Footer */}
         <div className={cn(
-          "px-[14px] py-[10px] border-t border-[#0a1420]",
+          "px-[14px] py-[10px] border-t border-line",
           "flex items-center gap-[10px] flex-shrink-0"
         )}>
           {!showPreview ? (
@@ -344,9 +344,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                 type="button"
                 onClick={handleClose}
                 className={cn(
-                  "px-[12px] py-[4px] rounded text-[0.67rem] font-mono cursor-pointer",
-                  "bg-transparent border border-[#0e1f2e] text-[#4a7a8a]",
-                  "hover:bg-[#0a1420] hover:border-[#1a3a4a] hover:text-[#7dd3fc]"
+                  "px-[12px] py-[4px] rounded text-xs cursor-pointer",
+                  "bg-transparent border border-line-strong text-muted",
+                  "hover:bg-surface-2 hover:border-line-strong hover:text-primary"
                 )}
               >
                 Cancel
@@ -356,11 +356,11 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                 onClick={() => setShowPreview(true)}
                 disabled={!name || !image}
                 className={cn(
-                  "px-[14px] py-[4px] rounded text-[0.7rem] font-mono cursor-pointer",
+                  "px-[14px] py-[4px] rounded text-[13px] cursor-pointer",
                   "flex items-center gap-[6px] transition-colors",
                   name && image
-                    ? "bg-[#0a2a10] border border-[#1a5a20] text-[#39ff8a] hover:bg-[#0e3a14] hover:border-[#2a8a2e]"
-                    : "bg-transparent border border-[#0e1f2e] text-[#1e3a52] cursor-not-allowed"
+                    ? "bg-success/10 border border-success/30 text-success hover:bg-success/10 hover:border-success/40"
+                    : "bg-transparent border border-line-strong text-faint cursor-not-allowed"
                 )}
               >
                 <Plus size={14} />
@@ -375,9 +375,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                     type="button"
                     onClick={handleClose}
                     className={cn(
-                      "px-[14px] py-[4px] rounded text-[0.7rem] font-mono cursor-pointer",
-                      "bg-[#0a2a10] border border-[#1a5a20] text-[#39ff8a]",
-                      "hover:bg-[#0e3a14] hover:border-[#2a8a2e]"
+                      "px-[14px] py-[4px] rounded text-[13px] cursor-pointer",
+                      "bg-success/10 border border-success/30 text-success",
+                      "hover:bg-success/10 hover:border-success/40"
                     )}
                   >
                     Done
@@ -390,9 +390,9 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                     onClick={() => setShowPreview(false)}
                     disabled={applying}
                     className={cn(
-                      "px-[12px] py-[4px] rounded text-[0.67rem] font-mono cursor-pointer",
-                      "bg-transparent border border-[#0e1f2e] text-[#4a7a8a]",
-                      "hover:bg-[#0a1420] hover:border-[#1a3a4a] hover:text-[#7dd3fc]",
+                      "px-[12px] py-[4px] rounded text-xs cursor-pointer",
+                      "bg-transparent border border-line-strong text-muted",
+                      "hover:bg-surface-2 hover:border-line-strong hover:text-primary",
                       applying && "cursor-not-allowed opacity-50"
                     )}
                   >
@@ -404,11 +404,11 @@ export function CreateJobModal({ open, onClose, clusterId, namespace }) {
                     onClick={handleApply}
                     disabled={applying || !jobYaml}
                     className={cn(
-                      "px-[14px] py-[4px] rounded text-[0.7rem] font-mono cursor-pointer",
-                      "flex items-center gap-[6px] border border-[#1a3a1a]",
+                      "px-[14px] py-[4px] rounded text-[13px] cursor-pointer",
+                      "flex items-center gap-[6px] border border-success/30",
                       applying
-                        ? "bg-[#0a1a0a] text-[#1e3a52] cursor-not-allowed"
-                        : "bg-transparent text-[#39ff8a] hover:bg-[#0a1a0a] hover:border-[#39ff8a]"
+                        ? "bg-success/10 text-faint cursor-not-allowed"
+                        : "bg-transparent text-success hover:bg-success/10 hover:border-success/40"
                     )}
                   >
                     {applying && <Spinner />}

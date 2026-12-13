@@ -12,7 +12,7 @@ import { GraphTab } from "./GraphTab";
 
 export const DETAIL_TABS = {
   info: {
-    label: "Info",
+    label: "Overview",
     component: InfoTab,
     required: true,
     getProps: (tabData) => ({ obj: tabData.obj, type: tabData.type, related: tabData.related, onNavigate: tabData.onNavigate }),

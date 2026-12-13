@@ -28,7 +28,7 @@ export function IngressRulesTab({ clusterId }) {
     <div className="h-full flex flex-col overflow-hidden">
       <div className={cn(
         "flex items-center gap-1.5 px-3 py-[4px] flex-shrink-0",
-        "bg-[#050910] border-b border-[#080e18]"
+        "bg-surface border-b border-line"
       )}>
         <input
           type="text"
@@ -36,31 +36,31 @@ export function IngressRulesTab({ clusterId }) {
           value={filterText}
           onChange={(e) => setFilterText(e.target.value)}
           className={cn(
-            "rounded px-2 py-[3px] font-mono text-[0.72rem] outline-none",
-            "bg-[#0a1420] border border-[#12202e] text-[#8ab] w-[180px]",
-            "focus:border-[#39ff8a]"
+            "rounded px-2 py-[3px] text-[13px] outline-none",
+            "bg-surface-2 border border-line-strong text-fg-2 w-[180px]",
+            "focus:border-success/40"
           )}
         />
-        <span className={cn("ml-auto font-mono text-[0.62rem]", "text-[#0a1420]")}>
+        <span className={cn("ml-auto text-xs", "text-faint")}>
           {(data || []).length} rules
         </span>
       </div>
       {loading ? (
-        <div className={cn("flex-1 flex items-center justify-center gap-2", "text-[#39ff8a] font-mono text-[0.76rem]")}>
+        <div className={cn("flex-1 flex items-center justify-center gap-2", "text-success text-[13px]")}>
           Loading ingress rules…
         </div>
       ) : (
         <div className="flex-1 overflow-auto">
-          <table className={cn("w-full border-collapse font-mono text-[0.74rem]")}>
+          <table className={cn("w-full border-collapse text-[13px]")}>
             <thead>
-              <tr className={cn("sticky top-0 z-5 bg-[#050910]")}>
+              <tr className={cn("sticky top-0 z-5 bg-surface")}>
                 {["Host", "Path", "PathType", "Service", "Port", "TLS"].map((c) => (
                   <th
                     key={c}
                     className={cn(
                       "px-[13px] py-[7px] text-left",
-                      "text-[#1e3a52] font-bold text-[0.61rem] uppercase tracking-[0.09em]",
-                      "border-b border-[#0a1018] cursor-pointer select-none whitespace-nowrap"
+                      "text-faint font-bold text-[11px] uppercase tracking-[0.09em]",
+                      "border-b border-line cursor-pointer select-none whitespace-nowrap"
                     )}
                   >
                     {c}
@@ -73,26 +73,26 @@ export function IngressRulesTab({ clusterId }) {
                 <tr
                   key={`${row.host}-${row.path}-${i}`}
                   className={cn(
-                    "border-b border-[#060c14]",
-                    "hover:bg-[#0a1420] transition-colors duration-[70ms]"
+                    "border-b border-line",
+                    "hover:bg-surface-2 transition-colors duration-[70ms]"
                   )}
                 >
-                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap font-semibold text-[#ccd]")}>
+                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap font-semibold text-fg")}>
                     {row.host || "*"}
                   </td>
-                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-[#7a6aaa] font-mono")}>
+                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-info ")}>
                     {row.path}
                   </td>
-                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-[#3a5878]")}>
+                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-muted")}>
                     {row.path_type}
                   </td>
-                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-[#a0c0d0]")}>
+                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-fg")}>
                     {row.service_name}
                   </td>
-                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-[#3a5878]")}>
+                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-muted")}>
                     {row.service_port}
                   </td>
-                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-[#39ff8a]")}>
+                  <td className={cn("px-[13px] py-[7px] whitespace-nowrap text-success")}>
                     {row.tls_hosts || "—"}
                   </td>
                 </tr>
@@ -102,8 +102,8 @@ export function IngressRulesTab({ clusterId }) {
                   <td
                     colSpan={6}
                     className={cn(
-                      "p-12 text-center font-mono text-[0.72rem]",
-                      "text-[#0e1a26]"
+                      "p-12 text-center text-[13px]",
+                      "text-faint"
                     )}
                   >
                     No ingress rules found{filterText ? ` matching "${filterText}"` : ""}

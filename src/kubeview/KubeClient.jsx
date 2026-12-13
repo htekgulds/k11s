@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Plus } from "lucide-react";
 import MiniSearch from "minisearch";
 import { cn } from "./utils/cn";
-import { defaultNavState, COMMON_RESOURCES } from "./constants";
+import { COMMON_RESOURCES, resourceMeta } from "./constants";
 import { assignClusterColors, detailTabId, getClusterColor } from "./utils/clusterColors";
 import {
   listClusters, getDefaultContext, getKubeconfigPaths,
@@ -17,7 +17,7 @@ import {
 import { useClustersStore } from "./stores";
 import { useDataStore } from "./stores";
 import { useNavigationStore } from "./stores";
-import { useClusterHealth, useWatchers, useClock } from "./hooks";
+import { useClusterHealth, useWatchers, useTheme } from "./hooks";
 import { useToasts, ToastContainer } from "./components/ui/Toast";
 
 import { CommandPalette } from "./features/command-palette/CommandPalette";
@@ -34,10 +34,6 @@ import { DropZoneOverlay } from "./features/yaml-drop/DropZoneOverlay";
 import { YamlPreviewModal } from "./features/yaml-drop/YamlPreviewModal";
 
 // ── Helpers ──────────────────────────────────────────────────────────────
-
-function detailTabsOnly(tabs) {
-  return tabs.filter((t) => t.type === "detail");
-}
 
 function resolveDetailObject(tab, data) {
   if (!tab || tab.type !== "detail") return null;
@@ -71,7 +67,7 @@ export default function KubeClient() {
   } = useNavigationStore();
 
   const { connected } = useClusterHealth(activeClusterId);
-  const clock = useClock();
+  const { theme, toggle: toggleTheme } = useTheme();
 
   useWatchers({
     activeClusterId, connected,
@@ -142,15 +138,6 @@ export default function KubeClient() {
   const data = clusterData[activeClusterId] || {};
   const loading = clusterLoading[activeClusterId] || {};
 
-  const visibleTabs = useMemo(
-    () => detailTabsOnly(nav.tabs).map((tab) => {
-      const tabData = clusterData[tab.clusterId] || {};
-      const obj = resolveDetailObject(tab, tabData);
-      return { ...tab, tabErr: obj && ["CrashLoopBackOff", "Error", "NotReady"].includes(obj.status) };
-    }),
-    [nav.tabs, clusterData],
-  );
-
   const activeDetailTab = nav.tabs.find((t) => t.id === nav.activeTab && t.type === "detail");
   const tabClusterId = activeDetailTab?.clusterId || activeClusterId;
   const tabData = clusterData[tabClusterId] || {};
@@ -158,12 +145,6 @@ export default function KubeClient() {
   const activeCluster = clusters.find((c) => c.id === activeClusterId);
 
   const inDetailView = !!(activeDetailTab && detailObj);
-  const showFilter = !inDetailView && nav.activeResource && nav.activeResource !== "dashboard";
-  const tf = getTF(activeClusterId);
-  const handleFilterChange = useCallback(
-    (v) => setTF(activeClusterId, { filter: v }),
-    [activeClusterId, setTF],
-  );
 
   // ── Navigation callbacks ─────────────────────────────────────────────────
 
@@ -204,22 +185,6 @@ export default function KubeClient() {
       if (id) setActiveTab(id);
     },
     [addTab, setActiveTab],
-  );
-
-  const openDetailBackground = useCallback(
-    (resType, obj, clusterId) => { addTab(resType, obj, clusterId); },
-    [addTab],
-  );
-
-  const handleTabClick = useCallback(
-    (id) => {
-      const tab = nav.tabs.find((t) => t.id === id);
-      setActiveTab(id);
-      if (tab?.clusterId && tab.clusterId !== activeClusterId) {
-        setActiveClusterId(tab.clusterId);
-      }
-    },
-    [nav.tabs, activeClusterId, setActiveTab, setActiveClusterId],
   );
 
   const closeTab = useCallback(
@@ -465,8 +430,14 @@ export default function KubeClient() {
 
   // ── Hotkeys ──────────────────────────────────────────────────────────────
 
-  useHotkeys("escape", () => setCmdOpen(false), { enableOnFormTags: true });
-  useHotkeys("mod+k, :", () => setCmdOpen(true), { preventDefault: true, enableOnFormTags: true });
+  useHotkeys("escape", () => { setCmdOpen(false); setShortcutsOpen(false); }, { enableOnFormTags: true });
+  // Esc (outside inputs/terminal) leaves the detail page
+  useHotkeys("escape", () => {
+    if (cmdOpen || shortcutsOpen) return;
+    if (nav.activeTab) setActiveTab(null);
+  }, [cmdOpen, shortcutsOpen, nav.activeTab, setActiveTab]);
+  useHotkeys("mod+k", () => setCmdOpen(true), { preventDefault: true, enableOnFormTags: true });
+  useHotkeys(":", () => setCmdOpen(true), { useKey: true, preventDefault: true });
   useHotkeys(
     COMMON_RESOURCES.map((r) => r.shortcut.toLowerCase()).join(", "),
     (e) => {
@@ -476,7 +447,9 @@ export default function KubeClient() {
     { preventDefault: true },
     [openResourceView],
   );
-  useHotkeys("?, mod+/", () => setShortcutsOpen((v) => !v), { preventDefault: true, enableOnFormTags: true });
+  // "?" is a produced character (Shift+/ on most layouts) → match by key, not code
+  useHotkeys("?", () => setShortcutsOpen((v) => !v), { useKey: true, preventDefault: true });
+  useHotkeys("mod+slash", () => setShortcutsOpen((v) => !v), { preventDefault: true, enableOnFormTags: true });
   useHotkeys("mod+w", (e) => { if (nav.activeTab) closeTab(nav.activeTab, e); },
     { preventDefault: true }, [nav.activeTab, closeTab]);
 
@@ -487,25 +460,10 @@ export default function KubeClient() {
   if (!activeClusterId || !clusters.length) {
     const msg = clustersError || "No kubeconfig contexts found. Add a kubeconfig file or folder to get started.";
     return (
-      <div className={cn(
-        "flex flex-col items-center justify-center h-[100vh] gap-[16px]",
-        "bg-[#060a10] text-[#4a7a8a] font-mono"
-      )}>
-        <div className={cn(
-          "text-[0.85rem] text-center max-w-[360px] leading-[1.5]"
-        )}>
-          {msg}
-        </div>
-        <button
-          type="button"
-          onClick={handleAddCluster}
-          className={cn(
-            "flex items-center gap-2 px-5 py-[10px] rounded-lg cursor-pointer font-mono text-[0.85rem]",
-            "bg-[#0e1f2e] border border-[#1a3a4a] text-[#bdd]",
-            "hover:bg-[#1a3a4a] transition-colors"
-          )}
-        >
-          <Plus size={18} /> Add Cluster
+      <div className="flex flex-col items-center justify-center h-[100vh] gap-4 bg-bg text-fg-2">
+        <div className="text-sm text-center max-w-[380px] leading-relaxed">{msg}</div>
+        <button type="button" onClick={handleAddCluster} className="btn-primary">
+          <Plus size={16} /> Add cluster
         </button>
       </div>
     );
@@ -523,6 +481,7 @@ export default function KubeClient() {
           allData={tabData}
           clusterId={tabClusterId}
           onNavigate={(rt, obj) => openDetail(rt, obj, tabClusterId)}
+          onBack={() => setActiveTab(null)}
         />
       );
     }
@@ -540,7 +499,6 @@ export default function KubeClient() {
           data={missingData[rt] || []}
           loading={missingLoading[rt]}
           onSelect={(row) => openDetail(rt, row, cid)}
-          onMiddleClick={(row) => openDetailBackground(rt, row, cid)}
           filter={tf.filter}
           setFilter={(v) => setTF(cid, { filter: v })}
           namespace={tf.namespace}
@@ -555,6 +513,7 @@ export default function KubeClient() {
         <Dashboard
           clusterId={activeClusterId}
           onRefreshResource={(rt) => fetchResource(rt, activeClusterId, resourceLookup)}
+          onOpenResource={openResourceView}
         />
       );
     }
@@ -593,7 +552,6 @@ export default function KubeClient() {
           data={data[rt] || []}
           loading={loading[rt]}
           onSelect={(row) => openDetail(rt, row, activeClusterId)}
-          onMiddleClick={(row) => openDetailBackground(rt, row, activeClusterId)}
           filter={tf.filter}
           setFilter={(v) => setTF(activeClusterId, { filter: v })}
           namespace={tf.namespace}
@@ -608,11 +566,41 @@ export default function KubeClient() {
 
   // ── Layout ───────────────────────────────────────────────────────────────
 
+  const currentResource = inDetailView ? activeDetailTab.resourceType : nav.activeResource;
+  const meta = resourceMeta(currentResource || "dashboard");
+  const crumbs = [
+    ...(meta.groupLabel ? [{ label: meta.groupLabel }] : []),
+    {
+      label: meta.label,
+      onClick: inDetailView ? () => { setActiveTab(null); openResourceView(currentResource); } : undefined,
+    },
+    ...(inDetailView ? [{ label: detailObj.name }] : []),
+  ];
+
+  const hints = inDetailView
+    ? [
+        { keys: ["Esc"], label: "back" },
+        { keys: ["1", "–", "9"], label: "tabs" },
+        { keys: ["Ctrl", "K"], label: "search" },
+        { keys: ["?"], label: "all shortcuts" },
+      ]
+    : nav.activeResource && nav.activeResource !== "dashboard"
+    ? [
+        { keys: ["↑", "↓"], label: "select" },
+        { keys: ["↵"], label: "open" },
+        { keys: ["/"], label: "filter" },
+        { keys: ["Ctrl", "K"], label: "search" },
+        { keys: ["?"], label: "all shortcuts" },
+      ]
+    : [
+        { keys: ["Ctrl", "K"], label: "search" },
+        { keys: ["P"], label: "pods" },
+        { keys: ["D"], label: "deployments" },
+        { keys: ["?"], label: "all shortcuts" },
+      ];
+
   return (
-    <div className={cn(
-      "flex flex-col h-[100vh] overflow-hidden",
-      "bg-[#060a10] text-[#c8d6e5] font-mono"
-    )}>
+    <div className="flex h-[100vh] overflow-hidden bg-bg text-fg">
       <CommandPalette
         open={cmdOpen}
         query={cmdQuery}
@@ -635,47 +623,40 @@ export default function KubeClient() {
         />
       )}
 
-      <TopBar
+      <Sidebar
+        currentResource={currentResource}
         clusters={clusters}
         activeCluster={activeCluster}
         onSwitchCluster={switchCluster}
-        clusterState={{ ...nav, tabs: visibleTabs }}
-        onTabClick={handleTabClick}
-        onCloseTab={closeTab}
-        onOpenPalette={() => setCmdOpen(true)}
-        clock={clock}
-        activeNamespace={getTF(activeClusterId).namespace || "All"}
-        onNamespaceChange={(ns) => setTF(activeClusterId, { namespace: ns })}
         data={data}
-        showFilter={showFilter}
-        filterValue={tf.filter || ""}
-        onFilterChange={handleFilterChange}
-      />
-
-      <div className="flex-1 flex overflow-hidden">
-        <Sidebar
-          clusterState={nav}
-          activeCluster={activeCluster}
-          data={data}
-          loading={loading}
-          onOpenResource={openResourceView}
-          onAddCluster={handleAddCluster}
-          onAddKubeconfigByPath={handleAddKubeconfigByPath}
-          discoveredResources={discoveredResources}
-        />
-
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{renderMain()}</div>
-        </div>
-      </div>
-
-      <StatusBar
-        activeCluster={activeCluster}
-        connected={connected}
-        version="v0.1.0"
-        kubeconfigPaths={kubeconfigPaths}
+        loading={loading}
+        onOpenResource={openResourceView}
         onAddCluster={handleAddCluster}
+        onAddKubeconfigByPath={handleAddKubeconfigByPath}
+        discoveredResources={discoveredResources}
       />
+
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <TopBar
+          crumbs={crumbs}
+          onOpenPalette={() => setCmdOpen(true)}
+          activeNamespace={getTF(activeClusterId).namespace || "All"}
+          onNamespaceChange={(ns) => setTF(activeClusterId, { namespace: ns })}
+          data={data}
+          onRefresh={currentResource && currentResource !== "dashboard"
+            ? () => fetchResource(currentResource, activeClusterId, resourceLookup)
+            : undefined}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+        <main className="flex-1 min-h-0 flex flex-col overflow-hidden">{renderMain()}</main>
+        <StatusBar
+          activeCluster={activeCluster}
+          connected={connected}
+          kubeconfigPaths={kubeconfigPaths}
+          hints={hints}
+        />
+      </div>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
     </div>
   );

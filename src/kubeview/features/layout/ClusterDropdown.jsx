@@ -1,16 +1,39 @@
 import { useState, useEffect, useRef } from "react";
+import { ChevronsUpDown, Check, FilePlus, FileInput } from "lucide-react";
 import { cn } from "../../utils/cn";
-import { ENV_STYLE } from "../../theme";
+import { ENV_TONE } from "../../theme";
 
-export function ClusterDropdown({ clusters, activeCluster, onSwitch }) {
+function initials(label = "") {
+  const parts = label.split(/[-_.\s/:]+/).filter(Boolean);
+  return ((parts[0]?.[0] || "") + (parts[1]?.[0] || parts[0]?.[1] || "")).toUpperCase() || "K";
+}
+
+function Avatar({ cluster, size = 30 }) {
+  return (
+    <span
+      className="rounded-lg grid place-items-center font-bold text-[11.5px] flex-shrink-0"
+      style={{
+        width: size, height: size,
+        color: cluster.color,
+        background: `color-mix(in srgb, ${cluster.color} 14%, transparent)`,
+      }}
+    >
+      {initials(cluster.label)}
+    </span>
+  );
+}
+
+// Sidebar cluster switcher card + dropdown (switch / add kubeconfig).
+export function ClusterDropdown({ clusters, activeCluster, onSwitch, onAddCluster, onAddKubeconfigByPath }) {
   const [open, setOpen] = useState(false);
+  const [pathMode, setPathMode] = useState(false);
+  const [path, setPath] = useState("");
   const ref = useRef(null);
-  const envStyle = ENV_STYLE[activeCluster?.env] || ENV_STYLE.dev;
 
   useEffect(() => {
     if (!open) return;
     const handler = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target)) { setOpen(false); setPathMode(false); }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -18,83 +41,88 @@ export function ClusterDropdown({ clusters, activeCluster, onSwitch }) {
 
   if (!activeCluster) return null;
 
+  const submitPath = async () => {
+    const p = path.trim();
+    if (!p) return;
+    await onAddKubeconfigByPath?.(p);
+    setPath("");
+    setPathMode(false);
+    setOpen(false);
+  };
+
+  const meta = [activeCluster.env, activeCluster.provider, activeCluster.region !== "—" && activeCluster.region]
+    .filter(Boolean).join(" · ");
+
   return (
-    <div ref={ref} className="relative h-full flex items-center">
+    <div ref={ref} className="relative mx-3 mb-2">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "flex items-center gap-[7px] h-full px-[12px] border-r border-[#080e18]",
-          "cursor-pointer font-mono text-[0.7rem] whitespace-nowrap transition-colors",
-          open ? "bg-[#080e18]" : "hover:bg-[#060c14]"
+          "w-full flex items-center gap-2.5 p-2 rounded-[10px] border border-line bg-surface-2",
+          "text-left cursor-pointer transition-colors hover:border-line-strong",
+          open && "border-line-strong"
         )}
       >
-        <span
-          className="w-[7px] h-[7px] rounded-full flex-shrink-0 animate-[pulse_2.5s_infinite]"
-          style={{
-            background: activeCluster.color,
-            boxShadow: `0 0 6px ${activeCluster.color}88`,
-          }}
-        />
-        <span className="text-[#dde] font-bold">{activeCluster.label}</span>
-        <span className={cn(
-          "px-[5px] rounded text-[0.62rem] font-mono",
-          `bg-[${envStyle.bg}] border border-[${envStyle.border}] text-[${envStyle.text}]`
-        )}>
-          {activeCluster.env}
+        <Avatar cluster={activeCluster} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-[12.5px] text-fg">{activeCluster.label}</span>
+          <span className="block truncate text-[11px] text-muted">{meta}</span>
         </span>
-        <span className="text-[1rem] text-[#2d4a6a] ml-[2px]">
-          {open ? "▴" : "▾"}
-        </span>
+        <ChevronsUpDown size={15} className="text-muted flex-shrink-0" />
       </button>
 
       {open && (
-        <div className={cn(
-          "absolute top-full left-0 z-[1000] mt-1 min-w-[220px]",
-          "bg-[#0a0f18] border border-[#0e1f2e] rounded-lg",
-          "shadow-[0_12px_32px_rgba(0,0,0,0.85)] overflow-hidden",
-          "animate-[fadeIn_0.1s_ease]"
-        )}>
-          <div className={cn(
-            "px-[10px] py-[6px] border-b border-[#080e18]",
-            "font-mono text-[0.57rem] uppercase tracking-[0.1em] text-[#1e3a52]"
-          )}>
-            Switch cluster
-          </div>
+        <div className="menu absolute top-[calc(100%+6px)] left-0 right-0 max-h-[60vh] overflow-y-auto animate-fade-in">
+          <div className="menu-label">Clusters</div>
           {clusters.map((cl) => {
-            const es = ENV_STYLE[cl.env] || ENV_STYLE.dev;
+            const tone = ENV_TONE[cl.env] || "muted";
             const isActive = cl.id === activeCluster.id;
             return (
               <button
                 key={cl.id}
                 type="button"
                 onClick={() => { onSwitch(cl.id); setOpen(false); }}
-                className={cn(
-                  "flex items-center gap-[8px] w-full px-[10px] py-[8px] text-left",
-                  "font-mono text-[0.7rem] cursor-pointer transition-colors",
-                  isActive ? "bg-[#080e18]" : "hover:bg-[#060c14]",
-                  "border-none border-l-2",
-                  isActive ? `border-l-[${cl.color}]` : "border-transparent"
-                )}
+                className={cn("menu-item", isActive && "text-fg")}
               >
+                <Avatar cluster={cl} size={22} />
+                <span className="truncate flex-1">{cl.label}</span>
                 <span
-                  className="w-[7px] h-[7px] rounded-full flex-shrink-0"
-                  style={{
-                    background: cl.color,
-                    boxShadow: `0 0 6px ${cl.color}88`,
-                  }}
-                />
-                <span className="truncate flex-1 text-[#dde]">{cl.label}</span>
-                <span className={cn(
-                  "px-[5px] rounded text-[0.62rem] font-mono flex-shrink-0",
-                  `bg-[${es.bg}] border border-[${es.border}] text-[${es.text}]`
-                )}>
+                  className="text-[10.5px] font-medium px-1.5 rounded"
+                  style={{ color: `rgb(var(--${tone}))`, background: `rgb(var(--${tone}) / 0.12)` }}
+                >
                   {cl.env}
                 </span>
-                {isActive && <span className="text-[1rem] text-[#39ff8a] ml-auto">✓</span>}
+                {isActive && <Check size={14} className="text-primary" />}
               </button>
             );
           })}
+          <div className="my-1 border-t border-line" />
+          {pathMode ? (
+            <div className="px-2 py-1.5 flex gap-1.5">
+              <input
+                autoFocus
+                value={path}
+                onChange={(e) => setPath(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitPath();
+                  if (e.key === "Escape") { setPathMode(false); setPath(""); }
+                }}
+                placeholder="/path/to/kubeconfig"
+                className="input h-[28px] text-xs flex-1 min-w-0 font-mono"
+              />
+              <button type="button" onClick={submitPath} className="btn-primary btn-sm">Add</button>
+            </div>
+          ) : (
+            <>
+              <button type="button" className="menu-item" onClick={() => { setOpen(false); onAddCluster?.(); }}>
+                <FilePlus size={15} className="text-muted" /> Add kubeconfig file…
+              </button>
+              <button type="button" className="menu-item" onClick={() => setPathMode(true)}>
+                <FileInput size={15} className="text-muted" /> Add by path…
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

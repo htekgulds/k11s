@@ -1,40 +1,29 @@
-import { Circle, Command, FileText } from "lucide-react";
+import { Fragment } from "react";
 import { cn } from "../../utils/cn";
 
-export function StatusBar({ activeCluster, connected, version, kubeconfigPaths, onAddCluster }) {
+// Bottom bar: connection state on the left, context-aware shortcut hints on
+// the right (subtle — the main way shortcuts are surfaced).
+export function StatusBar({ activeCluster, connected, kubeconfigPaths, hints = [] }) {
   return (
-    <div className={cn(
-      "flex items-center gap-[14px] px-3 h-[22px] flex-shrink-0",
-      "bg-[#030710] border-t border-[#080e18]",
-      "font-mono text-[0.62rem] text-[#0e1f2e]"
-    )}>
-      <span className={cn(
-        "inline-flex items-center gap-[4px]",
-        connected ? "text-[#39ff8a] animate-pulse" : "text-[#ff4d4d]"
-      )}>
-        <Circle size={10} fill="currentColor" /> {connected ? "CONNECTED" : "DISCONNECTED"}
+    <footer className="h-[30px] flex items-center gap-[18px] px-[22px] flex-shrink-0 bg-surface border-t border-line text-[11.5px] text-muted">
+      <span className="flex items-center gap-[7px]">
+        <span className={cn("w-[7px] h-[7px] rounded-full", connected ? "bg-success" : "bg-danger")} />
+        {connected ? "Connected" : "Disconnected"} · {activeCluster?.label}
       </span>
-      <span style={{ color: activeCluster?.color }}>{activeCluster?.label}</span>
-      <span>{activeCluster?.context}</span>
-      <span className={cn("ml-auto inline-flex items-center gap-[2px]")}>
-        <FileText size={10} className="text-[#1e3a52]" />
-        <span className="text-[#1e3a52]">{kubeconfigPaths?.length || 0} kubeconfig</span>
-        <button
-          type="button"
-          onClick={onAddCluster}
-          className={cn(
-            "bg-none border-none cursor-pointer px-[3px] text-[0.62rem] font-mono",
-            "text-[#2d4a6a] hover:text-[#bdd]"
-          )}
-          title="Add kubeconfig file"
-        >
-          +
-        </button>
-      </span>
-      <span className="inline-flex items-center gap-[2px]">
-        <Command size={10} /> K palette · NPDSVICXL open resource tabs
-      </span>
-      <span>{version}</span>
-    </div>
+      <span>{kubeconfigPaths?.length || 0} kubeconfig</span>
+      <div className="ml-auto flex items-center gap-4 opacity-80">
+        {hints.map(({ keys, label }) => (
+          <span key={label} className="flex items-center gap-[5px]">
+            {keys.map((k, i) => (
+              <Fragment key={k}>
+                {i > 0 && k !== "–" && null}
+                {k === "–" ? <span>–</span> : <kbd className="kbd text-[10px] leading-[14px] min-w-[16px] px-1">{k}</kbd>}
+              </Fragment>
+            ))}
+            {label}
+          </span>
+        ))}
+      </div>
+    </footer>
   );
 }

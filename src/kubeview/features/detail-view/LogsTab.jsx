@@ -23,16 +23,16 @@ function splitLines(text) {
 }
 
 function lineClass(line) {
-  if (line.includes("[ERROR]") || line.includes("[FATAL]") || line.includes("Error")) return "text-[#ff6b6b]";
-  if (line.includes("[WARN]") || line.includes("Warning")) return "text-[#f5c518]";
-  return "text-[#4a7a8a]";
+  if (/\b(ERROR|FATAL|PANIC)\b|\[ERROR\]|\bError\b|level=error/.test(line)) return "text-danger";
+  if (/\bWARN(ING)?\b|\[WARN\]|\bWarning\b|level=warn/.test(line)) return "text-warning";
+  return "text-fg-2";
 }
 
 const LogLine = memo(function LogLine({ line }) {
   const ts = line.match(/^\S+T[\d:.Z]+/)?.[0];
   return (
     <>
-      {ts && <span className="text-[#1e3a52]">{ts}</span>}
+      {ts && <span className="text-faint mr-3.5">{ts}</span>}
       <span className={lineClass(line)}>{ts ? line.slice(ts.length) : line}</span>
     </>
   );
@@ -144,7 +144,7 @@ export function LogsTab({ obj, clusterId }) {
   const virtualizer = useVirtualizer({
     count: lines.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 21,
+    estimateSize: () => 22,
     overscan: 20,
     getItemKey: (i) => droppedRef.current + i,
   });
@@ -161,77 +161,46 @@ export function LogsTab({ obj, clusterId }) {
     if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   }, []);
 
-  return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      <div className={cn(
-        "px-[13px] py-1 border-b border-[#0a1018] flex items-center gap-2",
-        "bg-[#050910] flex-shrink-0 flex-wrap"
-      )}>
-        <span className={cn(
-          "text-[0.59rem] uppercase tracking-[0.1em] text-[#1e3a52] font-mono"
-        )}>
-          stdout · stderr
-          {previous && <span className="ml-[6px] text-[#f9a8d4]">· previous</span>}
-          {multiContainer && container && <span className="ml-[6px] text-[#39ff8a]">· {container}</span>}
-        </span>
+  const selectCls = "h-[26px] px-2 rounded-md border border-line-strong bg-surface text-fg-2 text-xs font-medium outline-none cursor-pointer hover:bg-surface-2";
 
+  return (
+    <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-line flex-shrink-0 flex-wrap">
         {multiContainer && (
-          <select
-            value={container || ""}
-            onChange={(e) => setContainer(e.target.value || null)}
-            className={cn(
-              "px-1 py-[2px] rounded text-[0.67rem] font-mono outline-none",
-              "bg-[#0a1018] border border-[#0e1f2e] text-[#39ff8a]"
-            )}
-          >
-            {containers.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
+          <select value={container || ""} onChange={(e) => setContainer(e.target.value || null)} className={selectCls} title="Container">
+            {containers.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         )}
-
         <select
           value={tailLines ?? "all"}
           onChange={(e) => setTailLines(e.target.value === "all" ? null : Number(e.target.value))}
-          title="Number of lines to load"
-          className={cn(
-            "px-1 py-[2px] rounded text-[0.67rem] font-mono outline-none",
-            "bg-[#0a1018] border border-[#0e1f2e] text-[#7dd3fc]"
-          )}
+          title="Lines to load"
+          className={selectCls}
         >
           {TAIL_OPTIONS.map((o) => (
-            <option key={o.label} value={o.value ?? "all"}>{o.label}</option>
+            <option key={o.label} value={o.value ?? "all"}>{o.value ? `Last ${o.label}` : "All lines"}</option>
           ))}
         </select>
-
-        <button
-          type="button"
-          onClick={() => setPrevious((p) => !p)}
-          className={cn(
-            "px-1.5 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer transition-colors",
-            "border",
-            previous
-              ? "bg-[#f9a8d4]/13 border-[#f9a8d4] text-[#f9a8d4]"
-              : "bg-transparent border-[#0e1f2e] text-[#667] hover:bg-[#0a1420] hover:border-[#1a3a4a] hover:text-[#7dd3fc]"
-          )}
-          title="Show logs from previous container instance (--previous)"
-        >
-          prev
-        </button>
         <button
           type="button"
           onClick={toggleTail}
-          className={cn(
-            "px-1.5 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer transition-colors",
-            "border",
-            tailing
-              ? "bg-[#39ff8a]/13 border-[#39ff8a] text-[#39ff8a]"
-              : "bg-transparent border-[#0e1f2e] text-[#667] hover:bg-[#0a1420] hover:border-[#1a3a4a] hover:text-[#7dd3fc]"
-          )}
           title="Stream logs live (tail -f)"
+          className={cn("chip", tailing && "chip-live")}
         >
-          {tailing ? "● tailing" : "tail"}
+          {tailing && <span className="w-1.5 h-1.5 rounded-full bg-success shadow-[0_0_0_3px_rgb(var(--success)/0.2)]" />}
+          {tailing ? "Live" : "Follow"}
         </button>
+        <button
+          type="button"
+          onClick={() => setPrevious((p) => !p)}
+          title="Logs of the previous container instance (--previous)"
+          className={cn("chip", previous && "chip-on")}
+        >
+          Previous
+        </button>
+        <span className="ml-auto text-xs text-muted tabular-nums">
+          {fetching ? "" : `${lines.length.toLocaleString()} lines`}
+        </span>
         <button
           type="button"
           onClick={() => exportContent(
@@ -239,39 +208,24 @@ export function LogsTab({ obj, clusterId }) {
             `${obj.name}_logs.txt`,
             [{ name: "Text", extensions: ["txt"] }],
           )}
-          className={cn(
-            "px-1.5 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
-            "bg-transparent border border-[#0e1f2e] text-[#4a7a8a]",
-            "hover:bg-[#0a1420] hover:border-[#1a3a4a] hover:text-[#7dd3fc]"
-          )}
-          title="Export to file"
+          className="chip"
         >
-          ⬇ export
+          Export
         </button>
-        <button
-          type="button"
-          onClick={() => { setTailing(false); stopTail(); load(); }}
-          className={cn(
-            "px-1.5 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
-            "bg-transparent border border-[#0e1f2e] text-[#39ff8a]",
-            "hover:bg-[#0a1a0a] hover:border-[#1a3a1a] hover:text-[#5aff9e]"
-          )}
-        >
-          ↻ refresh
+        <button type="button" onClick={() => { setTailing(false); stopTail(); load(); }} className="chip">
+          Reload
         </button>
       </div>
-      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-auto p-[10px_13px]">
+      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-auto bg-code px-4 py-3">
         {fetching ? (
-          <div className={cn("flex items-center gap-2", "text-[#39ff8a] font-mono text-[0.72rem]")}>
-            <Spinner /> Loading…
-          </div>
+          <div className="flex items-center gap-2 text-muted"><Spinner size={14} /> Loading…</div>
         ) : error ? (
-          <pre className="m-0 font-mono text-[0.71rem] text-[#ff6b6b] whitespace-pre-wrap">{error}</pre>
+          <pre className="m-0 font-mono text-[12px] text-danger whitespace-pre-wrap">{error}</pre>
         ) : lines.length === 0 ? (
-          <div className="font-mono text-[0.71rem] text-[#4a7a8a]">No logs</div>
+          <div className="text-muted">No logs</div>
         ) : (
           <div
-            className="relative w-full font-mono text-[0.71rem] leading-[1.9] whitespace-pre-wrap break-all"
+            className="relative w-full font-mono text-[12px] leading-[1.8] whitespace-pre-wrap break-all"
             style={{ height: virtualizer.getTotalSize() }}
           >
             {virtualizer.getVirtualItems().map((v) => (

@@ -1,91 +1,33 @@
 import { useState, useEffect, useCallback } from "react";
-import { RefreshCw, Hexagon, Box, AlertTriangle, Info, Server, Cloud, Cpu, Database } from "lucide-react";
+import { RefreshCw, AlertTriangle, Info, Server, Cloud, Cpu, Database } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { getClusterDashboard } from "../../api/dashboard";
 import { PROVIDER_ICON } from "../../theme";
+import { Spinner } from "../../components/ui/Spinner";
 
-// ── Color helpers ──────────────────────────────────────────────────────────
+// ── Pieces ─────────────────────────────────────────────────────────────────
 
-const healthColor = (ready, total) => {
-  if (total === 0) return "text-[#4a7a8a]";
-  if (ready === total) return "text-[#39ff8a]";
-  if (ready > 0) return "text-[#f5c518]";
-  return "text-[#ff4d4d]";
-};
-
-const eventTypeColor = (type) => {
-  if (type === "Warning") return "text-[#f5c518]";
-  if (type === "Normal") return "text-[#7dd3fc]";
-  return "text-[#c8d6e5]";
-};
-
-// ── Mini card component ────────────────────────────────────────────────────
-
-function StatCard({ icon, value, label, color }) {
+function StatCard({ icon, tone = "primary", label, value, sub }) {
   return (
-    <div className={cn(
-      "p-[10px_12px] rounded-lg border font-mono",
-      "bg-[#080e18] border-[#0e1f2e]"
-    )}>
-      <div className="flex items-center gap-1.5 mb-1">
+    <div className="card p-4 flex items-center gap-3.5">
+      <span
+        className="w-10 h-10 rounded-[10px] grid place-items-center flex-shrink-0"
+        style={{ color: `rgb(var(--${tone}))`, background: `rgb(var(--${tone}) / 0.12)` }}
+      >
         {icon}
-        <span className="text-[0.55rem] text-[#2d4a6a]">{label}</span>
-      </div>
-      <div className={cn("text-[1.2rem] font-semibold leading-tight", color)}>
-        {value}
-      </div>
-    </div>
-  );
-}
-
-// ── Resource button ────────────────────────────────────────────────────────
-
-function ResItem({ count, label, color }) {
-  return (
-    <div className={cn(
-      "p-[8px] rounded border text-center font-mono",
-      "bg-[#080e18] border-[#0e1f2e]"
-    )}>
-      <div className={cn("text-[1.1rem] font-semibold leading-tight", color)}>
-        {count}
-      </div>
-      <div className="text-[0.55rem] text-[#2d4a6a] mt-0.5 truncate">
-        {label}
+      </span>
+      <div className="min-w-0">
+        <div className="text-xs text-muted">{label}</div>
+        <div className="text-[20px] font-semibold leading-tight tracking-tight">{value}</div>
+        {sub && <div className="text-[11.5px] text-muted mt-0.5">{sub}</div>}
       </div>
     </div>
-  );
-}
-
-// ── Event row ──────────────────────────────────────────────────────────────
-
-function EventRow({ ev, isWarn }) {
-  return (
-    <tr className={isWarn ? "bg-[#1a1000]" : ""}>
-      <td className={cn("px-[8px] py-[6px] border-b border-[#0e1f2e] w-[60px]", eventTypeColor(ev.type))}>
-        {ev.type === "Warning" ? <AlertTriangle size={10} /> : <Info size={10} />}
-      </td>
-      <td className={cn("px-[8px] py-[6px] border-b border-[#0e1f2e] w-[80px]", isWarn ? "text-[#f5c518]" : "text-[#7dd3fc]")}>
-        {ev.reason}
-      </td>
-      <td className="px-[8px] py-[6px] border-b border-[#0e1f2e] text-[#c8d6e5] truncate max-w-[160px]">
-        {ev.namespace}/{ev.name}
-      </td>
-      <td className="px-[8px] py-[6px] border-b border-[#0e1f2e] text-[#c8d6e5] truncate max-w-[160px]">
-        {ev.message}
-      </td>
-      <td className={cn("px-[8px] py-[6px] border-b border-[#0e1f2e] w-[40px] text-right text-[#2d4a6a]")}>
-        {ev.count > 1 ? `×${ev.count}` : ""}
-      </td>
-      <td className={cn("px-[8px] py-[6px] border-b border-[#0e1f2e] w-[50px] text-right text-[#2d4a6a]")}>
-        {ev.last_seen}
-      </td>
-    </tr>
   );
 }
 
 // ── Main Dashboard component ───────────────────────────────────────────────
 
-export function Dashboard({ clusterId, onRefreshResource }) {
+export function Dashboard({ clusterId, onRefreshResource, onOpenResource }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -108,25 +50,15 @@ export function Dashboard({ clusterId, onRefreshResource }) {
     fetchDashboard();
   }, [fetchDashboard]);
 
-  if (loading) {
-    return (
-      <div className="flex-1 overflow-auto p-[12px_16px] bg-[#060a10]">
-        <div className="font-mono text-[0.71rem] text-[#4a7a8a] p-5">
-          Fetching cluster dashboard…
-        </div>
-      </div>
-    );
+  if (loading && !data) {
+    return <div className="flex-1 flex items-center justify-center gap-2 text-muted"><Spinner /> Loading cluster overview…</div>;
   }
 
   if (error) {
     return (
-      <div className="flex-1 overflow-auto p-[12px_16px] bg-[#060a10]">
-        <div className={cn(
-          "p-[10px_14px] rounded-lg border font-mono text-[0.71rem]",
-          "bg-[#1a0808] border-[#ff4d4d44] text-[#ff4d4d]"
-        )}>
-          <AlertTriangle size={12} className="mr-1.5 inline" />
-          Failed to load dashboard: {error}
+      <div className="flex-1 px-6 py-5">
+        <div className="card p-4 flex items-center gap-2 text-danger border-danger/30 bg-danger/10">
+          <AlertTriangle size={16} /> Failed to load overview: {error}
         </div>
       </div>
     );
@@ -135,162 +67,107 @@ export function Dashboard({ clusterId, onRefreshResource }) {
   if (!data) return null;
 
   const { node_health: nh, resource_counts: rc, recent_events: events, cluster_info: ci } = data;
+  const warnings = events.filter((e) => e.type === "Warning").length;
 
   const resources = [
-    { key: "pods", count: rc.pods, label: "Pods", color: "text-[#39ff8a]" },
-    { key: "deployments", count: rc.deployments, label: "Deployments", color: "text-[#7dd3fc]" },
-    { key: "statefulsets", count: rc.statefulsets, label: "StatefulSets", color: "text-[#a5f3fc]" },
-    { key: "services", count: rc.services, label: "Services", color: "text-[#f9a8d4]" },
-    { key: "ingresses", count: rc.ingresses, label: "Ingresses", color: "text-[#fde68a]" },
-    { key: "configmaps", count: rc.configmaps, label: "ConfigMaps", color: "text-[#c4b5fd]" },
-    { key: "secrets", count: rc.secrets, label: "Secrets", color: "text-[#fb923c]" },
-    { key: "pvcs", count: rc.pvcs, label: "Volumes", color: "text-[#fdba74]" },
+    ["pods", "Pods", rc.pods], ["deployments", "Deployments", rc.deployments],
+    ["statefulsets", "StatefulSets", rc.statefulsets], ["services", "Services", rc.services],
+    ["ingresses", "Ingresses", rc.ingresses], ["configmaps", "ConfigMaps", rc.configmaps],
+    ["secrets", "Secrets", rc.secrets], ["pvcs", "Volumes", rc.pvcs],
   ];
 
   return (
-    <div className="flex-1 overflow-auto p-[12px_16px] bg-[#060a10]">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-[14px]">
-        <div className="flex items-center gap-2 text-[#bdd] font-mono text-[0.85rem] font-medium">
-          <Hexagon size={16} color="#39ff8a" />
-          Cluster Dashboard — {ci.name || clusterId}
+    <div className="flex-1 overflow-auto px-6 py-5 flex flex-col gap-5">
+      <div className="flex items-end gap-3">
+        <div>
+          <h1 className="m-0 text-[19px] font-semibold tracking-tight">Overview</h1>
+          <p className="mt-1 mb-0 text-muted flex items-center gap-1.5">
+            {ci.name || clusterId} · Kubernetes {ci.version} ·
+            <span className="inline-flex items-center gap-1">{PROVIDER_ICON[ci.platform?.toLowerCase()] || <Cloud size={12} />}{ci.platform}</span>
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={fetchDashboard}
-          className={cn(
-            "px-[10px] py-1 rounded border font-mono text-[0.62rem] cursor-pointer",
-            "bg-none border-[#0e1f2e] text-[#4a7a8a]",
-            "flex items-center gap-1",
-            "hover:text-[#bdd] hover:border-[#1a3a4a]"
-          )}
-        >
-          <RefreshCw size={10} /> Refresh
+        <button type="button" onClick={fetchDashboard} className="btn ml-auto">
+          <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
         </button>
       </div>
 
-      {/* Cluster Info */}
-      <div className={cn(
-        "p-[10px_14px] rounded-lg border flex items-center gap-[10px] font-mono mb-[16px]",
-        "bg-[#080e18] border-[#0e1f2e]"
-      )}>
-        <Server size={14} color="#4a7a8a" />
-        <div>
-          <div className="text-[0.6rem] text-[#2d4a6a]">Cluster</div>
-          <div className="text-[0.75rem] text-[#bdd]">{ci.version}</div>
-        </div>
-        <div className="w-px h-6 bg-[#0e1f2e] mx-[10px]" />
-        <div>
-          <div className="text-[0.6rem] text-[#2d4a6a]">Platform</div>
-          <div className="flex items-center gap-1 text-[0.75rem] text-[#bdd]">
-            {PROVIDER_ICON[ci.platform?.toLowerCase()] || <Cloud size={12} />}
-            {ci.platform}
-          </div>
-        </div>
-        <div className="w-px h-6 bg-[#0e1f2e] mx-[10px]" />
-        <div>
-          <div className="text-[0.6rem] text-[#2d4a6a]">Context</div>
-          <div className="text-[0.75rem] text-[#bdd]">{clusterId}</div>
-        </div>
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
+        <StatCard
+          icon={<Server size={18} />}
+          tone={nh.ready === nh.total ? "success" : nh.ready > 0 ? "warning" : "danger"}
+          label="Nodes ready"
+          value={`${nh.ready} / ${nh.total}`}
+          sub={nh.not_ready || nh.unknown ? `${nh.not_ready} not ready · ${nh.unknown} unknown` : "All healthy"}
+        />
+        <StatCard icon={<Cpu size={18} />} tone="primary" label="CPU capacity" value={nh.total_cpu || "—"} sub="cores" />
+        <StatCard icon={<Database size={18} />} tone="info" label="Memory capacity" value={nh.total_memory || "—"} />
+        <StatCard
+          icon={<AlertTriangle size={18} />}
+          tone={warnings ? "warning" : "success"}
+          label="Recent warnings"
+          value={warnings}
+          sub={`${events.length} events`}
+        />
       </div>
 
-      {/* Node Health */}
-      <div className="mb-[16px]">
-        <div className="text-[0.57rem] text-[#4a7a8a] font-mono uppercase tracking-[0.12em] mb-2">
-          Node Health
-        </div>
-        <div className={cn(
-          "grid gap-2",
-          "grid-cols-[repeat(auto-fit,minmax(100px,1fr))]"
-        )}>
-          <StatCard
-            icon={<Hexagon size={14} color="#39ff8a" />}
-            value={nh.ready}
-            label="Ready"
-            color="text-[#39ff8a]"
-          />
-          <StatCard
-            icon={<Hexagon size={14} color="#ff4d4d" />}
-            value={nh.not_ready}
-            label="Not Ready"
-            color={nh.not_ready > 0 ? "text-[#ff4d4d]" : "text-[#2d4a6a]"}
-          />
-          <StatCard
-            icon={<Hexagon size={14} color="#f5c518" />}
-            value={nh.unknown}
-            label="Unknown"
-            color={nh.unknown > 0 ? "text-[#f5c518]" : "text-[#2d4a6a]"}
-          />
-          <StatCard
-            icon={<Hexagon size={14} color="#bdd" />}
-            value={`${nh.ready}/${nh.total}`}
-            label="Total Health"
-            color={healthColor(nh.ready, nh.total)}
-          />
-          <StatCard
-            icon={<Cpu size={14} color="#7dd3fc" />}
-            value={nh.total_cpu || "—"}
-            label="Total CPU"
-            color={nh.total_cpu ? "text-[#7dd3fc]" : "text-[#2d4a6a]"}
-          />
-          <StatCard
-            icon={<Database size={14} color="#f9a8d4" />}
-            value={nh.total_memory || "—"}
-            label="Total Memory"
-            color={nh.total_memory ? "text-[#f9a8d4]" : "text-[#2d4a6a]"}
-          />
-        </div>
-      </div>
-
-      {/* Resource Counts */}
-      <div className="mb-[16px]">
-        <div className="text-[0.57rem] text-[#4a7a8a] font-mono uppercase tracking-[0.12em] mb-2">
-          Resource Counts
-        </div>
-        <div className={cn(
-          "grid gap-[6px]",
-          "grid-cols-[repeat(auto-fill,minmax(76px,1fr))]"
-        )}>
-          {resources.map((r) => (
-            <ResItem key={r.key} count={r.count} label={r.label} color={r.color} />
+      <div>
+        <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-faint mb-2">Resources</div>
+        <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
+          {resources.map(([key, label, count]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onOpenResource?.(key)}
+              className="card px-4 py-3 text-left cursor-pointer transition-colors hover:border-line-strong hover:bg-surface-2"
+            >
+              <div className="text-[20px] font-semibold tracking-tight">{count}</div>
+              <div className="text-xs text-muted">{label}</div>
+            </button>
           ))}
         </div>
       </div>
 
-      {/* Recent Events */}
-      {events.length > 0 && (
-        <div>
-          <div className="flex items-center gap-1.5 text-[0.57rem] text-[#4a7a8a] font-mono uppercase tracking-[0.12em] mb-2">
-            Recent Events
-            <span className="text-[#0e1f2e]">({events.length})</span>
-          </div>
-          <div className="overflow-auto">
-            <table className={cn("w-full border-collapse font-mono text-[0.65rem]")}>
-              <thead>
-                <tr>
-                  <th className={cn("text-left px-[8px] py-[6px] text-[#2d4a6a] border-b border-[#0e1f2e] font-normal whitespace-nowrap")}>Type</th>
-                  <th className={cn("text-left px-[8px] py-[6px] text-[#2d4a6a] border-b border-[#0e1f2e] font-normal whitespace-nowrap")}>Reason</th>
-                  <th className={cn("text-left px-[8px] py-[6px] text-[#2d4a6a] border-b border-[#0e1f2e] font-normal whitespace-nowrap")}>Source</th>
-                  <th className={cn("text-left px-[8px] py-[6px] text-[#2d4a6a] border-b border-[#0e1f2e] font-normal whitespace-nowrap")}>Message</th>
-                  <th className={cn("text-right px-[8px] py-[6px] text-[#2d4a6a] border-b border-[#0e1f2e] font-normal whitespace-nowrap w-[40px]")}>Count</th>
-                  <th className={cn("text-right px-[8px] py-[6px] text-[#2d4a6a] border-b border-[#0e1f2e] font-normal whitespace-nowrap w-[50px]")}>Age</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((ev, i) => (
-                  <EventRow key={`${ev.namespace}/${ev.name}/${i}`} ev={ev} isWarn={ev.type === "Warning"} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <div className="card overflow-hidden">
+        <div className="px-4 py-3 border-b border-line flex items-center gap-2">
+          <span className="font-semibold">Recent events</span>
+          <span className="text-xs text-muted">{events.length}</span>
         </div>
-      )}
-
-      {events.length === 0 && (
-        <div className="font-mono text-[0.65rem] text-[#2d4a6a] py-3">
-          No recent events to display.
-        </div>
-      )}
+        {events.length === 0 ? (
+          <div className="px-4 py-6 text-center text-muted">No recent events.</div>
+        ) : (
+          <table className="w-full border-collapse text-[13px]">
+            <thead>
+              <tr className="text-[11px] text-muted">
+                <th className="text-left font-medium px-4 py-2.5 border-b border-line w-[110px]">Type</th>
+                <th className="text-left font-medium px-4 py-2.5 border-b border-line w-[150px]">Reason</th>
+                <th className="text-left font-medium px-4 py-2.5 border-b border-line">Object</th>
+                <th className="text-left font-medium px-4 py-2.5 border-b border-line">Message</th>
+                <th className="text-right font-medium px-4 py-2.5 border-b border-line w-[70px]">Count</th>
+                <th className="text-right font-medium px-4 py-2.5 border-b border-line w-[80px]">Age</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((ev, i) => {
+                const warn = ev.type === "Warning";
+                return (
+                  <tr key={`${ev.namespace}/${ev.name}/${i}`} className="border-b border-line last:border-b-0 text-fg-2">
+                    <td className="px-4 py-2.5">
+                      <span className={cn("badge", warn ? "text-warning bg-warning/10" : "text-primary bg-primary/10")}>
+                        {warn ? <AlertTriangle size={12} /> : <Info size={12} />}{ev.type}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 font-medium text-fg">{ev.reason}</td>
+                    <td className="px-4 py-2.5 truncate max-w-[260px]">{[ev.namespace, ev.name || ev.object].filter(Boolean).join("/")}</td>
+                    <td className="px-4 py-2.5 truncate max-w-[420px]" title={ev.message}>{ev.message}</td>
+                    <td className="px-4 py-2.5 text-right text-muted tabular-nums">{ev.count > 1 ? `×${ev.count}` : ""}</td>
+                    <td className="px-4 py-2.5 text-right text-muted">{ev.last_seen || ev.age}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   );
 }

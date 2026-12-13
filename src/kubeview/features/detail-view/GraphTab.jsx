@@ -7,11 +7,11 @@ export function GraphTab({ graph, allData, onNavigate }) {
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className={cn(
-        "px-[13px] py-1.5 border-b border-[#0a1018] flex items-center gap-2.5",
-        "bg-[#050910] flex-shrink-0 flex-wrap"
+        "px-[13px] py-1.5 border-b border-line flex items-center gap-2.5",
+        "bg-surface flex-shrink-0 flex-wrap"
       )}>
         <span className={cn(
-          "text-[0.59rem] uppercase tracking-[0.1em] text-[#1e3a52] font-mono"
+          "text-[11px] uppercase tracking-[0.1em] text-faint "
         )}>
           resource graph · click nodes to navigate
         </span>
@@ -20,7 +20,7 @@ export function GraphTab({ graph, allData, onNavigate }) {
             <span
               key={k}
               className={cn(
-                "text-[0.61rem] flex items-center gap-1 font-mono"
+                "text-[11px] flex items-center gap-1 "
               )}
               style={{ color: c }}
             >

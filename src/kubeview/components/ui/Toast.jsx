@@ -24,7 +24,7 @@ export function ToastContainer({ toasts, onRemove }) {
   if (!toasts || toasts.length === 0) return null;
 
   return (
-    <div className={cn("fixed bottom-15 right-5 z-[9999] flex flex-col gap-2 pointer-events-none")}>
+    <div className={cn("fixed bottom-12 right-5 z-[9999] flex flex-col gap-2 pointer-events-none")}>
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onRemove={onRemove} />
       ))}
@@ -42,29 +42,24 @@ function ToastItem({ toast, onRemove }) {
     return () => clearTimeout(timerRef.current);
   }, [toast.id, toast.duration, onRemove]);
 
-  const colors = {
-    success: { bg: "bg-[#0a2a10]", border: "border-[#1a5a20]", text: "text-[#39ff8a]" },
-    warning: { bg: "bg-[#2a2008]", border: "border-[#5a4a10]", text: "text-[#f5c518]" },
-    error: { bg: "bg-[#2a0808]", border: "border-[#5a1010]", text: "text-[#ff6b6b]" },
-    info: { bg: "bg-[#08202a]", border: "border-[#104a5a]", text: "text-[#7dd3fc]" },
-  };
+  const tones = { success: "success", warning: "warning", error: "danger", info: "primary" };
+  const tone = tones[toast.type] || "primary";
 
-  const c = colors[toast.type] || colors.info;
-
+  
   return (
     <div
       className={cn(
-        "rounded-md p-2 font-mono text-[0.72rem] flex items-center gap-2.5",
-        "max-w-[400px] pointer-events-auto shadow-[0_4px_20px_rgba(0,0,0,0.4)]",
-        "animate-fade-in",
-        c.bg, c.border, c.text
+        "rounded-lg px-3 py-2.5 text-[13px] flex items-center gap-2.5",
+        "max-w-[420px] pointer-events-auto shadow-pop animate-fade-in",
+        "bg-surface border border-line-strong text-fg"
       )}
+      style={{ borderLeft: `3px solid rgb(var(--${tone}))` }}
     >
       <span className="flex-1 break-words">{toast.message}</span>
       <button
         type="button"
         onClick={() => onRemove(toast.id)}
-        className={cn("p-0 opacity-60 hover:opacity-100 transition-opacity", c.text)}
+        className="p-0 text-muted hover:text-fg transition-colors"
       >
         <X size={14} />
       </button>

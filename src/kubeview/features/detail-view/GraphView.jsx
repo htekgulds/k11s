@@ -8,7 +8,7 @@ export function GraphView({ graph, onNavigate }) {
     return (
       <div className={cn(
         "flex items-center justify-center h-full",
-        "text-[#1a2d3d] font-mono text-[0.73rem]"
+        "text-faint text-[13px]"
       )}>
         No related resources found
       </div>
@@ -33,7 +33,7 @@ export function GraphView({ graph, onNavigate }) {
       <svg viewBox="0 0 1000 460" className="w-full max-w-[1000px] min-h-[280px]">
         <defs>
           <marker id="arr" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
-            <path d="M0,0 L0,7 L7,3.5 z" fill="#1e3a52" />
+            <path d="M0,0 L0,7 L7,3.5 z" className="fill-line-strong" />
           </marker>
           <filter id="g2">
             <feGaussianBlur stdDeviation="5" result="b" />
@@ -61,7 +61,7 @@ export function GraphView({ graph, onNavigate }) {
                 y1={f.y}
                 x2={t.x}
                 y2={t.y}
-                stroke="#0e1f2e"
+                className="stroke-line-strong"
                 strokeWidth="1.5"
                 markerEnd="url(#arr)"
                 strokeDasharray="5 3"
@@ -71,9 +71,9 @@ export function GraphView({ graph, onNavigate }) {
                   x={(f.x + t.x) / 2}
                   y={(f.y + t.y) / 2 - 8}
                   textAnchor="middle"
-                  fill="#1e3a52"
+                  className="fill-muted"
                   fontSize="9"
-                  fontFamily="'JetBrains Mono', monospace"
+                  fontFamily="'JetBrains Mono Variable', monospace"
                 >
                   {e.label}
                 </text>
@@ -93,7 +93,7 @@ export function GraphView({ graph, onNavigate }) {
                   cy={nd.y}
                   r={rad + 7}
                   fill="none"
-                  stroke="#ff4d4d"
+                  className="stroke-danger"
                   strokeWidth="1"
                   opacity="0.2"
                   strokeDasharray="4 4"
@@ -103,18 +103,17 @@ export function GraphView({ graph, onNavigate }) {
                 cx={nd.x}
                 cy={nd.y}
                 r={rad}
-                fill="#060a10"
-                stroke={err ? "#ff4d4d" : col}
+                className="fill-surface"
+                style={{ stroke: err ? "rgb(var(--danger))" : col }}
                 strokeWidth={i === 0 ? 2.5 : 1.5}
-                filter={i === 0 ? "url(#g2)" : "url(#g1)"}
               />
               <text
                 x={nd.x}
                 y={nd.y - 9}
                 textAnchor="middle"
-                fill={err ? "#ff6060" : col}
+                style={{ fill: err ? "rgb(var(--danger))" : col }}
                 fontSize={i === 0 ? 11 : 9}
-                fontFamily="'JetBrains Mono', monospace"
+                fontFamily="'JetBrains Mono Variable', monospace"
                 fontWeight="700"
               >
                 {nd.kind}
@@ -123,9 +122,9 @@ export function GraphView({ graph, onNavigate }) {
                 x={nd.x}
                 y={nd.y + 4}
                 textAnchor="middle"
-                fill="#aac"
+                className="fill-fg-2"
                 fontSize={i === 0 ? 9 : 8}
-                fontFamily="'JetBrains Mono', monospace"
+                fontFamily="'JetBrains Mono Variable', monospace"
               >
                 {nd.label.length > 20 ? `${nd.label.slice(0, 18)}…` : nd.label}
               </text>
@@ -136,7 +135,7 @@ export function GraphView({ graph, onNavigate }) {
                   textAnchor="middle"
                   fill={nsColor(nd.ns)}
                   fontSize="7.5"
-                  fontFamily="'JetBrains Mono', monospace"
+                  fontFamily="'JetBrains Mono Variable', monospace"
                   opacity="0.8"
                 >
                   {nd.ns}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Command } from "lucide-react";
+import { Search, CornerDownRight } from "lucide-react";
+import { Spinner } from "../../components/ui/Spinner";
 import { useHotkeys } from "react-hotkeys-hook";
 import { cn } from "../../utils/cn";
 
@@ -32,25 +33,19 @@ export function CommandPalette({ open, query, setQuery, items, onClose, inputRef
   if (!open) return null;
 
   let renderIdx = 0;
+  const hasResources = items.some((i) => i.obj);
 
   return (
     <div
-      className={cn(
-        "fixed inset-0 z-[2000] flex items-start justify-center pt-[13vh]",
-        "bg-black/82 animate-[fadeIn_0.13s_ease]"
-      )}
+      className="fixed inset-0 z-[2000] flex items-start justify-center pt-[13vh] bg-black/50 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className={cn(
-          "w-[min(520px,90vw)] rounded-lg overflow-hidden",
-          "bg-[#0a0f18] border border-[#0e1f2e]",
-          "shadow-[0_24px_64px_rgba(0,0,0,0.95)] animate-[fadeIn_0.13s_ease]"
-        )}
+        className="w-[min(580px,90vw)] rounded-[14px] overflow-hidden bg-surface border border-line-strong shadow-pop animate-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-[9px] px-[14px] py-[10px] border-b border-[#0a1420]">
-          <Command size={16} className="text-[#39ff8a] flex-shrink-0" />
+        <div className="flex items-center gap-2.5 px-4 py-3.5 border-b border-line">
+          <Search size={17} className="text-muted flex-shrink-0" />
           <input
             ref={inputRef}
             value={query}
@@ -58,29 +53,20 @@ export function CommandPalette({ open, query, setQuery, items, onClose, inputRef
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Search resources, open resource view, switch cluster…"
-            className={cn(
-              "flex-1 bg-none border-none outline-none font-mono text-[0.82rem] text-[#dde]",
-              "placeholder:text-[#4a7a8a]"
-            )}
+            placeholder="Search resources, open a view, switch cluster…"
+            className="flex-1 bg-transparent border-none outline-none text-[14px] text-fg placeholder:text-muted"
           />
-          {stale && <span className="text-[0.62rem] font-mono text-[#ffd70066]">⌛</span>}
-          <span className="text-[0.67rem] text-[#0e1f2e] font-mono">ESC</span>
+          {stale && <Spinner size={14} />}
+          <kbd className="kbd">Esc</kbd>
         </div>
-        <div ref={listRef} className="max-h-[320px] overflow-y-auto">
+        <div ref={listRef} className="max-h-[360px] overflow-y-auto p-2">
+          {hasResources && <div className="menu-label">Resources</div>}
           {items.map((item, i) => {
             if (item.separator) {
-              return (
-                <div
-                  key={`sep-${i}`}
-                  className="h-px bg-[#0e1f2e] mx-[14px] my-1"
-                />
-              );
+              return <div key={`sep-${i}`} className="menu-label mt-1">Actions</div>;
             }
             const idx = renderIdx++;
-            const leftColor = item.clusterColor || null;
             const isSelected = selectedIndex === idx;
-
             return (
               <button
                 key={i}
@@ -88,30 +74,26 @@ export function CommandPalette({ open, query, setQuery, items, onClose, inputRef
                 onClick={() => runItem(item)}
                 onMouseEnter={() => setSelectedIndex(idx)}
                 className={cn(
-                  "flex items-center gap-2 w-full text-left px-[14px] py-[9px] font-mono text-[0.75rem] cursor-pointer",
-                  "border-b border-[#080e18] transition-colors",
-                  isSelected
-                    ? "bg-[#0a1420] text-[#c8d6e5]"
-                    : "bg-transparent text-[#4a7a8a] hover:bg-[#0a1420] hover:text-[#c8d6e5]"
+                  "flex items-center gap-2.5 w-full text-left px-2.5 py-2 rounded-lg text-[13px] cursor-pointer",
+                  isSelected ? "bg-primary/10 text-fg" : "text-fg-2"
                 )}
               >
-                {leftColor && (
-                  <span
-                    className="w-[6px] h-[6px] rounded-full flex-shrink-0"
-                    style={{ background: leftColor }}
-                  />
+                {item.clusterColor ? (
+                  <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: item.clusterColor }} />
+                ) : (
+                  <CornerDownRight size={14} className="text-muted flex-shrink-0" />
                 )}
-                <span className="truncate flex-1 min-w-0 overflow-hidden">
-                  {item.label}
-                </span>
+                <span className="truncate flex-1 min-w-0">{item.label}</span>
+                {isSelected && <kbd className="kbd">↵</kbd>}
               </button>
             );
           })}
-          {!items.length && (
-            <div className="px-[14px] py-[18px] font-mono text-[0.72rem] text-[#0e1f2e]">
-              No match
-            </div>
-          )}
+          {!items.length && <div className="px-3 py-5 text-center text-muted">No match</div>}
+        </div>
+        <div className="flex gap-4 px-4 py-2.5 border-t border-line bg-surface-2 text-[11.5px] text-muted">
+          <span className="flex items-center gap-1.5"><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> select</span>
+          <span className="flex items-center gap-1.5"><kbd className="kbd">↵</kbd> open</span>
+          <span className="flex items-center gap-1.5"><kbd className="kbd">Esc</kbd> close</span>
         </div>
       </div>
     </div>

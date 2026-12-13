@@ -1,30 +1,53 @@
-import { Hexagon, Box, Layers, Database, Radio, ArrowRightLeft, FileText, Lock, HardDrive, Clock, Crosshair, Activity, Package } from "lucide-react";
+import {
+  Server, Box, Layers, Database, Globe, Route, FileText, Lock, HardDrive, Clock,
+  Play, Gauge, Anchor, Cpu, LayoutGrid,
+} from "lucide-react";
 
 // ── Common resources (dedicated sidebar items with icons + shortcuts) ──────
 
+const R = (key, label, Icon, shortcut, cmd, group) => ({
+  key, label, Icon, icon: <Icon size={14} />, shortcut, cmd, group,
+});
+
 export const COMMON_RESOURCES = [
-  { key: "nodes", label: "Nodes", icon: <Hexagon size={12} />, shortcut: "N", cmd: "list_nodes" },
-  { key: "pods", label: "Pods", icon: <Box size={12} />, shortcut: "P", cmd: "list_pods" },
-  { key: "deployments", label: "Deployments", icon: <Layers size={12} />, shortcut: "D", cmd: "list_deployments" },
-  { key: "statefulsets", label: "StatefulSets", icon: <Database size={12} />, shortcut: "S", cmd: "list_statefulsets" },
-  { key: "services", label: "Services", icon: <Radio size={12} />, shortcut: "V", cmd: "list_services" },
-  { key: "ingresses", label: "Ingresses", icon: <ArrowRightLeft size={12} />, shortcut: "I", cmd: "list_ingresses" },
-  { key: "configmaps", label: "ConfigMaps", icon: <FileText size={12} />, shortcut: "C", cmd: "list_configmaps" },
-  { key: "secrets", label: "Secrets", icon: <Lock size={12} />, shortcut: "X", cmd: "list_secrets" },
-  { key: "pvcs", label: "Volumes", icon: <HardDrive size={12} />, shortcut: "L", cmd: "list_persistentvolumeclaims" },
-  { key: "daemonsets", label: "DaemonSets", icon: <Layers size={12} />, shortcut: "M", cmd: "list_daemonsets" },
-  { key: "cronjobs", label: "CronJobs", icon: <Clock size={12} />, shortcut: "J", cmd: "list_cronjobs" },
-  { key: "jobs", label: "Jobs", icon: <Crosshair size={12} />, shortcut: "B", cmd: "list_jobs" },
-  { key: "hpas", label: "HPAs", icon: <Activity size={12} />, shortcut: "H", cmd: "list_hpas" },
-  { key: "helm", label: "Helm Releases", icon: <Package size={12} />, shortcut: "E", cmd: "list_helm_releases" },
-  { key: "pv-usage", label: "Volume Usage", icon: <HardDrive size={12} />, shortcut: "U", cmd: "list_pv_usage" },
+  R("pods", "Pods", Box, "P", "list_pods", "workloads"),
+  R("deployments", "Deployments", Layers, "D", "list_deployments", "workloads"),
+  R("statefulsets", "StatefulSets", Database, "S", "list_statefulsets", "workloads"),
+  R("daemonsets", "DaemonSets", Cpu, "M", "list_daemonsets", "workloads"),
+  R("jobs", "Jobs", Play, "B", "list_jobs", "workloads"),
+  R("cronjobs", "CronJobs", Clock, "J", "list_cronjobs", "workloads"),
+  R("hpas", "HPAs", Gauge, "H", "list_hpas", "workloads"),
+  R("services", "Services", Globe, "V", "list_services", "network"),
+  R("ingresses", "Ingresses", Route, "I", "list_ingresses", "network"),
+  R("configmaps", "ConfigMaps", FileText, "C", "list_configmaps", "config"),
+  R("secrets", "Secrets", Lock, "X", "list_secrets", "config"),
+  R("pvcs", "Volumes", HardDrive, "L", "list_persistentvolumeclaims", "config"),
+  R("pv-usage", "Volume Usage", HardDrive, "U", "list_pv_usage", "config"),
+  R("nodes", "Nodes", Server, "N", "list_nodes", "cluster"),
+  R("helm", "Helm Releases", Anchor, "E", "list_helm_releases", "cluster"),
 ];
+
+export const NAV_GROUPS = [
+  { key: "workloads", label: "Workloads" },
+  { key: "network", label: "Network" },
+  { key: "config", label: "Config & Storage" },
+  { key: "cluster", label: "Cluster" },
+];
+
+export const DASHBOARD_ICON = LayoutGrid;
+
+export function resourceMeta(key) {
+  if (key === "dashboard") return { key, label: "Overview", group: null };
+  const r = COMMON_RESOURCES.find((x) => x.key === key);
+  if (r) return { ...r, groupLabel: NAV_GROUPS.find((g) => g.key === r.group)?.label };
+  return { key, label: key, group: "other", groupLabel: "Other" };
+}
 
 // Get icon for any resource (common or other)
 export function getResourceIcon(plural) {
   const found = COMMON_RESOURCES.find((r) => r.key === plural);
   if (found) return found.icon;
-  return <Box size={12} />;
+  return <Box size={14} />;
 }
 
 // Heuristic: split k8s plural name into readable label

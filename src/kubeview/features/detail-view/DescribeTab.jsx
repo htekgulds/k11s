@@ -32,9 +32,9 @@ export function DescribeTab({ obj, clusterId }) {
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className={cn(
         "flex items-center gap-2 px-[10px] py-[6px] flex-shrink-0",
-        "bg-[#050910] border-b border-[#0e1f2e]"
+        "bg-surface border-b border-line-strong"
       )}>
-        <span className={cn("font-mono text-[0.67rem]", "text-[#fbbf24]")}>
+        <span className={cn("font-mono text-xs", "text-warning")}>
           describe
         </span>
         {fetching && <Spinner />}
@@ -47,9 +47,9 @@ export function DescribeTab({ obj, clusterId }) {
             [{ name: "Text", extensions: ["txt"] }],
           )}
           className={cn(
-            "px-2 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
-            "bg-transparent border border-[#0e1f2e] text-[#4a7a8a]",
-            "hover:bg-[#0a1420] hover:border-[#1a3a4a] hover:text-[#7dd3fc]"
+            "px-2 py-[2px] rounded text-xs font-mono cursor-pointer",
+            "bg-transparent border border-line-strong text-muted",
+            "hover:bg-surface-2 hover:border-line-strong hover:text-primary"
           )}
           title="Export to file"
         >
@@ -58,7 +58,7 @@ export function DescribeTab({ obj, clusterId }) {
       </div>
       <div className={cn(
         "flex-1 overflow-auto p-[10px_13px] whitespace-pre-wrap font-mono",
-        "text-[0.7rem] leading-[1.5] text-[#bcc]"
+        "text-[13px] leading-[1.5] text-fg"
       )}>
         {fetching && !describe ? "Loading…" : describe}
       </div>

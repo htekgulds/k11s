@@ -1,13 +1,18 @@
 import { cn } from "../../utils/cn";
 
-export function Pill({ label, color }) {
+// Soft-tinted label. `color` may be a hex/rgb string or a token name.
+const TOKENS = ["primary", "success", "warning", "danger", "info", "muted"];
+
+export function Pill({ label, color = "muted", className }) {
+  const token = TOKENS.includes(color) ? color : null;
+  const c = token ? `rgb(var(--${token}))` : color;
   return (
     <span
-      className={cn(
-        "inline-block px-1.5 rounded text-[0.68rem] font-mono font-bold tracking-[0.03em]",
-        "bg-[color:var(--color)]/8 border border-[color:var(--color)]/25 text-[color:var(--color)]"
-      )}
-      style={{ "--color": color }}
+      className={cn("badge", className)}
+      style={{
+        color: c,
+        background: token ? `rgb(var(--${token}) / 0.12)` : `color-mix(in srgb, ${c} 12%, transparent)`,
+      }}
     >
       {label}
     </span>

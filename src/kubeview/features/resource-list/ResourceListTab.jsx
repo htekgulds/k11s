@@ -7,10 +7,12 @@ import {
   createColumnHelper,
   flexRender,
 } from "@tanstack/react-table";
-import { Trash2, Plus, GripVertical } from "lucide-react";
-import { COLUMNS, getColumns, DEFAULT_COLUMNS } from "../../constants";
+import { Plus, Columns3, Search, X, ArrowUp, ArrowDown } from "lucide-react";
+import { useHotkeys } from "react-hotkeys-hook";
+import { getColumns, resourceMeta } from "../../constants";
 import { nsColor } from "../../utils/colors";
 import { Pill } from "../../components/ui/Pill";
+import { Kbd } from "../../components/ui/Kbd";
 import { Spinner } from "../../components/ui/Spinner";
 import { StatusDot } from "../../components/ui/StatusDot";
 import { deleteResource } from "../../api";
@@ -48,24 +50,35 @@ const persist = (key, value) => {
 // Custom cell renderers
 const CellRenderers = {
   status: (value) => <StatusDot status={value} />,
-  namespace: (value) => <span className={cn("text-[0.71rem]", nsColor(value))}>{value}</span>,
+  namespace: (value) => value
+    ? <span className="inline-flex items-center gap-1.5 text-fg-2"><span className="w-1.5 h-1.5 rounded-full" style={{ background: nsColor(value) }} />{value}</span>
+    : <span className="text-faint">—</span>,
   restarts: (value) => {
-    if (value > 5) return <span className="text-[#ff4d4d] font-bold">{value}</span>;
-    if (value > 0) return <span className="text-[#f5c518]">{value}</span>;
-    return <span>{value ?? "—"}</span>;
+    if (value > 5) return <span className="text-danger font-semibold tabular-nums">{value}</span>;
+    if (value > 0) return <span className="text-warning font-semibold tabular-nums">{value}</span>;
+    return <span className="tabular-nums">{value ?? "—"}</span>;
   },
-  ready: (value) => value?.startsWith("0")
-    ? <span className="text-[#ff4d4d]">{value}</span>
-    : <span>{value ?? "—"}</span>,
-  name: (value) => <span className="text-[#ccd] font-semibold">{value ?? "—"}</span>,
+  ready: (value, row) => (typeof value === "string" && value.startsWith("0") && !value.startsWith("0/0")
+      && !["Completed", "Succeeded"].includes(row?.status))
+    ? <span className="text-danger tabular-nums">{value}</span>
+    : <span className="tabular-nums">{value ?? "—"}</span>,
+  name: (value, row) => {
+    const sub = row?.containers?.[0]?.image;
+    return (
+      <span className="block min-w-0">
+        <span className="block truncate text-fg font-medium">{value ?? "—"}</span>
+        {sub && <span className="block truncate text-[11px] text-muted font-mono mt-0.5">{sub}</span>}
+      </span>
+    );
+  },
   type: (value) => value === "LoadBalancer"
-    ? <Pill label={value} color="#39ff8a" />
-    : <span className="text-[#3a5878]">{value ?? "—"}</span>,
-  external_ip: (value) => value !== "<none>"
-    ? <span className="text-[#f5c518]">{value}</span>
-    : <span className="text-[#3a5878]">{value ?? "—"}</span>,
-  image: (value) => <span className="text-[#7a6aaa] text-[0.69rem]">{value ?? "—"}</span>,
-  default: (value) => <span className="text-[#3a5878]">{String(value ?? "—")}</span>,
+    ? <Pill label={value} color="primary" />
+    : <span>{value ?? "—"}</span>,
+  external_ip: (value) => value && value !== "<none>"
+    ? <span className="text-warning">{value}</span>
+    : <span className="text-faint">{value ?? "—"}</span>,
+  image: (value) => <span className="font-mono text-[12px] text-fg-2">{value ?? "—"}</span>,
+  default: (value) => <span>{String(value ?? "—")}</span>,
 };
 
 // Build column definitions for react-table
@@ -73,7 +86,7 @@ const buildTableColumns = (type) => {
   const colDefs = getColumns(type);
   return colDefs.map((col) => {
     const id = col.id || col;
-    const header = col.header || id.replace(/_/g, " ");
+    const header = col.header || { ip: "IP", cluster_ip: "Cluster IP", external_ip: "External IP", cpu: "CPU" }[id] || id.replace(/_/g, " ");
     const renderer = CellRenderers[id] || CellRenderers.default;
 
     return columnHelper.accessor(id, {
@@ -83,7 +96,7 @@ const buildTableColumns = (type) => {
       enableSorting: true,
       enableResizing: true,
       enableHiding: true,
-      size: 120,
+      size: id === "name" ? 320 : 120,
       minSize: 60,
       maxSize: 400,
     });
@@ -95,7 +108,6 @@ export function ResourceListTab({
   data,
   loading,
   onSelect,
-  onMiddleClick,
   filter,
   setFilter,
   namespace,
@@ -126,6 +138,10 @@ export function ResourceListTab({
   const [delConfirm, setDelConfirm] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCreateJobModal, setShowCreateJobModal] = useState(false);
+  const [statusFilter, setStatusFilter] = useState(null);
+  const [cursor, setCursor] = useState(-1);
+  const filterRef = useRef(null);
+  const bodyRef = useRef(null);
 
   // Persist changes
   useEffect(() => persist(storageKeys.sorting, sorting), [sorting, storageKeys.sorting]);
@@ -144,14 +160,25 @@ export function ResourceListTab({
     setColumnOrder((prev) => Array.isArray(prev) ? prev.filter((c) => allCols.includes(c)) : []);
   }, [allCols]);
 
-  // Filter rows
-  const filteredData = useMemo(() => {
+  // Filter rows (namespace + text), then by status segment
+  const scopedData = useMemo(() => {
     return data.filter((r) => {
       const nsOk = !namespace || namespace === "All" || r.namespace === namespace || !r.namespace;
       const txOk = !filter || Object.values(r).some((v) => String(v).toLowerCase().includes(filter.toLowerCase()));
       return nsOk && txOk;
     });
   }, [data, filter, namespace]);
+
+  const statusCounts = useMemo(() => {
+    const m = new Map();
+    for (const r of scopedData) if (r.status) m.set(r.status, (m.get(r.status) || 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  }, [scopedData]);
+
+  const filteredData = useMemo(
+    () => (statusFilter ? scopedData.filter((r) => r.status === statusFilter) : scopedData),
+    [scopedData, statusFilter],
+  );
 
   // Create the table
   const table = useReactTable({
@@ -210,218 +237,222 @@ export function ResourceListTab({
   }, [showColPicker]);
 
   const kind = type.replace(/s$/, "");
+  const meta = resourceMeta(type);
+  const rows = table.getRowModel().rows;
 
-  if (loading) {
-    return (
-      <div className={cn("flex-1 flex items-center justify-center gap-2", "font-mono", "text-[#39ff8a]")}>
-        <Spinner /> Loading {type}…
-      </div>
-    );
-  }
+  // ── Keyboard: / filter, ↑↓ select, ↵ open ──────────────────────────────
+  useHotkeys("/", () => filterRef.current?.focus(), { preventDefault: true }, []);
+  useHotkeys("down", () => setCursor((c) => Math.min(c + 1, rows.length - 1)), { preventDefault: true }, [rows.length]);
+  useHotkeys("up", () => setCursor((c) => Math.max(c - 1, 0)), { preventDefault: true }, []);
+  useHotkeys("enter", () => { if (rows[cursor]) onSelect(rows[cursor].original); }, [rows, cursor, onSelect]);
+
+  useEffect(() => { setCursor(-1); }, [filter, namespace, statusFilter, type]);
+  useEffect(() => {
+    if (cursor < 0) return;
+    bodyRef.current?.children[cursor]?.scrollIntoView({ block: "nearest" });
+  }, [cursor]);
+
+  const total = data.length;
+  const nsLabel = !namespace || namespace === "All" ? "all namespaces" : namespace;
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      {/* Toolbar */}
-      <div className={cn(
-        "flex items-center gap-2 px-3 py-1 bg-[#050910] border-b border-[#080e18] flex-shrink-0",
-        "font-mono", "text-[0.62rem] text-[#1e3a52]"
-      )}>
-        <span>{(data || []).length} items</span>
-
-        {/* Column picker */}
-        <div className="relative ml-1" ref={colPickerRef}>
-          <button
-            type="button"
-            onClick={() => setShowColPicker((v) => !v)}
-            title="Toggle columns"
-            className={cn(
-              "px-2 py-1 rounded border text-[0.67rem] cursor-pointer",
-              "bg-transparent border-[#0e1f2e] text-[#1e3a52]", "font-mono"
+    <div className="flex-1 min-h-0 flex flex-col gap-4 px-6 py-5 overflow-hidden">
+      {/* Page header */}
+      <div className="flex items-end gap-3 flex-shrink-0">
+        <div className="min-w-0">
+          <h1 className="m-0 text-[19px] font-semibold tracking-tight">{meta.label}</h1>
+          <p className="mt-1 mb-0 text-muted">
+            {loading ? "Loading…" : <>{scopedData.length}{scopedData.length !== total && ` of ${total}`} in <span className="text-fg-2 font-medium">{nsLabel}</span> · updated live</>}
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <div className="relative" ref={colPickerRef}>
+            <button type="button" onClick={() => setShowColPicker((v) => !v)} className="btn">
+              <Columns3 size={15} /> Columns
+            </button>
+            {showColPicker && (
+              <div className="menu absolute top-[calc(100%+6px)] right-0 min-w-[180px] animate-fade-in">
+                <div className="menu-label">Visible columns</div>
+                {allCols.map((c) => (
+                  <label key={c} className="menu-item select-none">
+                    <input
+                      type="checkbox"
+                      checked={columnVisibility[c] !== false}
+                      onChange={() => setColumnVisibility((v) => ({ ...v, [c]: v[c] === false }))}
+                      className="accent-[rgb(var(--primary))]"
+                    />
+                    <span className="capitalize">{c.replace(/_/g, " ")}</span>
+                  </label>
+                ))}
+              </div>
             )}
-          >
-            ☰ cols
-          </button>
-          {showColPicker && (
-            <div className={cn(
-              "absolute top-full left-0 mt-1 rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.7)] z-50 min-w-[150px]",
-              "bg-[#0a0f18] border border-[#0e1f2e] py-1"
-            )}>
-              {allCols.map((c) => (
-                <label key={c} className={cn(
-                  "flex items-center gap-2 px-3.5 py-1.5 cursor-pointer text-[0.72rem]",
-                  "text-[#4a7a8a] select-none", "font-mono"
-                )}>
-                  <input
-                    type="checkbox"
-                    checked={columnVisibility[c] !== false}
-                    onChange={() => setColumnVisibility(v => ({ ...v, [c]: !v[c] }))}
-                    className="accent-[#39ff8a]"
-                  />
-                  {c.replace(/_/g, " ")}
-                </label>
+          </div>
+          {(type === "cronjobs" || type === "jobs") && (
+            <button
+              type="button"
+              onClick={() => (type === "cronjobs" ? setShowCreateModal(true) : setShowCreateJobModal(true))}
+              className="btn-primary"
+            >
+              <Plus size={15} /> Create
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Table card */}
+      <div className="card flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="flex items-center gap-1.5 px-3.5 py-3 border-b border-line flex-shrink-0">
+          {statusCounts.length > 0 && (
+            <div className="flex gap-0.5">
+              {[[null, scopedData.length], ...statusCounts].map(([st, n]) => (
+                <button
+                  key={st || "all"}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={cn(
+                    "flex items-center gap-1.5 px-2.5 py-[5px] rounded-[7px] text-[13px] font-medium cursor-pointer transition-colors",
+                    statusFilter === st
+                      ? "bg-surface-2 text-fg shadow-[inset_0_0_0_1px_rgb(var(--line-strong))]"
+                      : "text-muted hover:text-fg"
+                  )}
+                >
+                  {st || "All"}
+                  <span className={cn("text-[11px]", statusFilter === st ? "text-muted" : "text-faint")}>{n}</span>
+                </button>
               ))}
             </div>
           )}
-        </div>
-
-        {/* Actions */}
-        <div className="ml-auto flex items-center gap-2">
-          {type === "cronjobs" && (
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(true)}
-              title="Create CronJob"
-              className={cn(
-                "flex items-center gap-1 px-2 py-1 rounded border text-[0.67rem] cursor-pointer", "font-mono",
-                "bg-transparent border-[#0e1f2e] text-[#39ff8a]"
-              )}
-            >
-              <Plus size={12} /> create
-            </button>
-          )}
-          {type === "jobs" && (
-            <button
-              type="button"
-              onClick={() => setShowCreateJobModal(true)}
-              title="Create Job"
-              className={cn(
-                "flex items-center gap-1 px-2 py-1 rounded border text-[0.67rem] cursor-pointer", "font-mono",
-                "bg-transparent border-[#0e1f2e] text-[#39ff8a]"
-              )}
-            >
-              <Plus size={12} /> create
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onRefresh}
-            className={cn(
-              "flex items-center gap-1 px-2 py-1 rounded border text-[0.67rem] cursor-pointer", "font-mono",
-              "bg-transparent border-[#0e1f2e] text-[#39ff8a]"
+          <div className="ml-auto w-[240px] h-[30px] flex items-center gap-2 px-2.5 rounded-[7px] border border-line focus-within:border-primary">
+            <Search size={14} className="text-muted flex-shrink-0" />
+            <input
+              ref={filterRef}
+              value={filter || ""}
+              onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") { setFilter(""); e.currentTarget.blur(); }
+                if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); setCursor(0); }
+              }}
+              placeholder={`Filter ${meta.label.toLowerCase()}`}
+              className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-fg placeholder:text-muted"
+            />
+            {filter ? (
+              <button type="button" onClick={() => setFilter("")} className="text-muted hover:text-fg"><X size={14} /></button>
+            ) : (
+              <Kbd keys="/" />
             )}
-          >
-            {loading ? <Spinner size={10} /> : "↻"} refresh
-          </button>
+          </div>
         </div>
-      </div>
 
-      {/* Table */}
-      <div className="flex-1 overflow-auto">
-        <table className={cn("w-full border-collapse", "font-mono", "text-[0.74rem]")}>
-          <thead>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} className={cn(
-                "sticky top-0 z-5", "bg-[#050910] border-b border-[#0a1018]"
-              )}>
-                {headerGroup.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    style={{ width: header.getSize() }}
-                    onClick={header.column.getToggleSortingHandler()}
+        <div className="flex-1 overflow-auto">
+          {loading && !data.length ? (
+            <div className="flex items-center justify-center gap-2 py-20 text-muted"><Spinner /> Loading {meta.label.toLowerCase()}…</div>
+          ) : (
+          <table className="w-full border-collapse text-[13px] table-fixed">
+            <thead>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => {
+                    const sorted = header.column.getIsSorted();
+                    return (
+                      <th
+                        key={header.id}
+                        style={{ width: header.getSize() }}
+                        onClick={header.column.getToggleSortingHandler()}
+                        className={cn(
+                          "sticky top-0 z-[5] bg-surface px-3.5 py-2.5 text-left text-[11px] font-medium capitalize",
+                          "border-b border-line cursor-pointer select-none whitespace-nowrap relative",
+                          sorted ? "text-fg" : "text-muted hover:text-fg-2"
+                        )}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                          {sorted === "asc" && <ArrowUp size={12} />}
+                          {sorted === "desc" && <ArrowDown size={12} />}
+                        </span>
+                        <div
+                          onMouseDown={header.getResizeHandler()}
+                          onTouchStart={header.getResizeHandler()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 top-2 bottom-2 w-[3px] rounded cursor-col-resize hover:bg-line-strong"
+                        />
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
+            <tbody ref={bodyRef}>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={table.getVisibleLeafColumns().length} className="text-center py-20 text-muted">
+                    No {meta.label.toLowerCase()} found{filter ? ` matching "${filter}"` : ""}
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row, i) => (
+                  <tr
+                    key={row.id}
+                    onClick={() => onSelect(row.original)}
+                    onMouseMove={() => cursor !== i && cursor !== -1 && setCursor(i)}
+                    onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, row: row.original }); }}
                     className={cn(
-                      "px-3 py-1.5 text-left font-bold text-[0.61rem] uppercase tracking-[0.09em]",
-                      "text-[#1e3a52] border-b border-[#0a1018] cursor-pointer select-none whitespace-nowrap relative",
-                      header.column.getIsSorted() && "text-[#39ff8a]"
+                      "border-b border-line last:border-b-0 cursor-pointer transition-colors text-fg-2",
+                      cursor === i ? "bg-primary/10 shadow-[inset_2px_0_0_rgb(var(--primary))]" : "hover:bg-surface-2"
                     )}
                   >
-                    <div className="flex items-center gap-1">
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                      {{ asc: " ↑", desc: " ↓" }[header.column.getIsSorted()] ?? ""}
-                    </div>
-                    <div
-                      onMouseDown={header.getResizeHandler()}
-                      onTouchStart={header.getResizeHandler()}
-                      onClick={(e) => e.stopPropagation()}
-                      className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize"
-                    />
-                  </th>
-                ))}
-              </tr>
-            ))}
-          </thead>
-          <tbody>
-            {table.getRowModel().rows.length === 0 ? (
-              <tr>
-                <td colSpan={table.getAllLeafColumns().length} className={cn(
-                  "text-center py-20 text-[0.72rem]", "font-mono", "text-[#0e1a26]"
-                )}>
-                  No {type} found{filter ? ` matching "${filter}"` : ""}
-                </td>
-              </tr>
-            ) : (
-              table.getRowModel().rows.map((row, i) => (
-                <tr
-                  key={row.id}
-                  onClick={() => onSelect(row.original)}
-                  onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onMiddleClick?.(row.original); } }}
-                  onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, row: row.original }); }}
-                  className={cn(
-                    "border-b border-[#060c14] cursor-pointer transition-colors",
-                    "hover:bg-[#0a1420]"
-                  )}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <td
-                      key={cell.id}
-                      className={cn("px-3 py-1.5 whitespace-nowrap max-w-[260px] overflow-hidden text-ellipsis")}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                    {row.getVisibleCells().map((cell) => (
+                      <td key={cell.id} className="px-3.5 py-[11px] whitespace-nowrap overflow-hidden text-ellipsis">
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+          )}
+        </div>
       </div>
 
       {/* Context Menu */}
       {ctxMenu && (
-        <div
-          className={cn(
-            "fixed z-[9999] rounded-lg shadow-xl p-1 min-w-[160px]", "font-mono", "text-[0.72rem]",
-            "bg-[#0a1420] border border-[#1e3a52]"
-          )}
-          style={{ left: ctxMenu.x, top: ctxMenu.y }}
-        >
+        <div className="menu fixed min-w-[180px] animate-fade-in" style={{ left: ctxMenu.x, top: ctxMenu.y }}>
           {[
-            { label: "Copy Name", fn: () => navigator.clipboard.writeText(ctxMenu.row.name) },
-            { label: "Copy Namespace", fn: () => navigator.clipboard.writeText(ctxMenu.row.namespace) },
+            { label: "Copy name", fn: () => navigator.clipboard.writeText(ctxMenu.row.name) },
+            { label: "Copy namespace", fn: () => navigator.clipboard.writeText(ctxMenu.row.namespace) },
             { label: `Copy ${kind}/name`, fn: () => navigator.clipboard.writeText(`${kind}/${ctxMenu.row.name}`) },
-            { label: "Delete", color: "#ff4d4d", fn: handleCtxDelete },
-          ].map(({ label, fn, color }) => (
-            <div
-              key={label}
-              onClick={() => { fn(); setCtxMenu(null); }}
-              className={cn(
-                "px-4 py-1.5 cursor-pointer transition-colors select-none",
-                "hover:bg-[#152238]"
-              )}
-              style={{ color: color || "#bcc" }}
+            { sep: true },
+            { label: "Delete…", danger: true, fn: handleCtxDelete },
+          ].map((it, i) => it.sep ? (
+            <div key={i} className="my-1 border-t border-line" />
+          ) : (
+            <button
+              key={it.label}
+              type="button"
+              onClick={() => { it.fn(); setCtxMenu(null); }}
+              className={cn("menu-item", it.danger && "text-danger hover:text-danger")}
             >
-              {label}
-            </div>
+              {it.label}
+            </button>
           ))}
         </div>
       )}
 
       {/* Delete Confirmation */}
       {delConfirm && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80">
-          <div className={cn(
-            "rounded-lg p-6 min-w-[320px] bg-[#0a0f18] border border-[#1e3a52] shadow-[0_24px_64px_rgba(0,0,0,0.95)]", "font-mono"
-          )}>
-            <p className="text-[#c8d6e5] mb-4">Delete {kind} <span className="text-[#39ff8a]">{delConfirm.name}</span>?</p>
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50" onClick={() => setDelConfirm(null)}>
+          <div className="card shadow-pop p-5 w-[380px]" onClick={(e) => e.stopPropagation()}>
+            <h3 className="m-0 text-[15px] font-semibold">Delete {kind}?</h3>
+            <p className="mt-2 mb-5 text-fg-2 leading-relaxed">
+              <span className="font-mono text-fg">{delConfirm.name}</span>
+              {delConfirm.namespace && <> in <span className="text-fg">{delConfirm.namespace}</span></>} will be deleted.
+            </p>
             <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDelConfirm(null)} className="btn">Cancel</button>
               <button
-                onClick={() => setDelConfirm(null)}
-                className={cn("px-3 py-1.5 rounded border text-[0.67rem] cursor-pointer", "font-mono", "border-[#1a2030] text-[#4a7a8a] bg-transparent")}
-              >
-                Cancel
-              </button>
-              <button
+                type="button"
                 onClick={() => confirmDelete(delConfirm)}
-                className={cn("px-3 py-1.5 rounded border text-[0.67rem] cursor-pointer", "font-mono", "border-[#3a1a1a] text-[#ff6b6b] bg-[#0a1a0a]")}
+                className="btn bg-danger border-danger text-white hover:bg-danger/90 hover:text-white"
               >
                 Delete
               </button>

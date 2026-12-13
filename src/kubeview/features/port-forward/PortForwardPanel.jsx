@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
+import { Plug, X, ChevronDown } from "lucide-react";
 import { k8sInvoke } from "../../api";
 import { cn } from "../../utils/cn";
 
 export function PortForwardPanel({ clusterId }) {
   const [forwards, setForwards] = useState([]);
   const [error, setError] = useState(null);
+  const [open, setOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       const list = await k8sInvoke("list_port_forwards", {}, clusterId);
-      setForwards(list);
+      setForwards(Array.isArray(list) ? list : []);
       setError(null);
     } catch (err) {
       setError(String(err));
@@ -31,57 +33,49 @@ export function PortForwardPanel({ clusterId }) {
     }
   };
 
+  const count = forwards.length;
+
   return (
-    <div className="border-t border-[#080e18] py-1">
-      <div className={cn(
-        "px-[10px] py-0.5 text-[#0e1f2e] font-mono text-[0.57rem] uppercase tracking-[0.12em]",
-        "flex justify-between items-center"
-      )}>
-        Port Forwards
-        {forwards.length > 0 && (
-          <span className="text-[#fb923c] text-[0.62rem] cursor-pointer" onClick={refresh}>
-            ↻
-          </span>
+    <div>
+      <button
+        type="button"
+        onClick={() => count && setOpen((v) => !v)}
+        className={cn(
+          "w-full flex items-center gap-2.5 px-2.5 py-[7px] rounded-lg text-left text-[13px] font-medium",
+          "text-fg-2 transition-colors",
+          count ? "cursor-pointer hover:bg-surface-2 hover:text-fg" : "cursor-default"
         )}
-      </div>
-      {error && (
-        <div className={cn("px-[10px] text-[0.62rem] text-[#ff4d4d] font-mono")}>
-          {error}
-        </div>
-      )}
-      {forwards.length === 0 ? (
-        <div className={cn("px-[10px] text-[0.62rem] text-[#0e1f2e] font-mono")}>
-          none
-        </div>
-      ) : (
-        forwards.map((pf) => (
-          <div
-            key={pf.id}
-            className={cn(
-              "flex items-center justify-between",
-              "px-[9px_10px] py-[3px] font-mono text-[0.62rem]",
-              "text-[#39ff8a] border-l-2 border-[#fb923c] my-[2px]"
-            )}
-          >
-            <span className="truncate flex-1">
-              {pf.local_port}:{pf.remote_port}
-              <span className={cn("text-[#4a7a8a] text-[0.57rem] ml-1")}>
-                {pf.pod_name}
+      >
+        <Plug size={16} className="flex-shrink-0" />
+        Port forwards
+        <span className={cn(
+          "ml-auto text-[11px] font-semibold px-1.5 rounded-md",
+          count ? "text-success bg-success/10" : "text-faint"
+        )}>
+          {count}
+        </span>
+        {count > 0 && <ChevronDown size={14} className={cn("text-muted transition-transform", open && "rotate-180")} />}
+      </button>
+      {error && <div className="px-2.5 text-[11px] text-danger truncate" title={error}>{error}</div>}
+      {open && count > 0 && (
+        <div className="mt-0.5 mb-1 flex flex-col gap-0.5">
+          {forwards.map((pf) => (
+            <div key={pf.id} className="group flex items-center gap-2 pl-9 pr-2 py-1 rounded-md hover:bg-surface-2">
+              <span className="min-w-0 flex-1">
+                <span className="block font-mono text-[12px] text-fg">:{pf.local_port} → {pf.remote_port}</span>
+                <span className="block truncate text-[11px] text-muted">{pf.pod_name}</span>
               </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => handleStop(pf.id)}
-              className={cn(
-                "bg-none border-none cursor-pointer",
-                "text-[#ff4d4d] font-mono text-[0.62rem] px-1 py-[1px]"
-              )}
-              title={`Stop forward ${pf.local_port}:${pf.remote_port}`}
-            >
-              ✕
-            </button>
-          </div>
-        ))
+              <button
+                type="button"
+                onClick={() => handleStop(pf.id)}
+                className="opacity-0 group-hover:opacity-100 text-muted hover:text-danger transition"
+                title={`Stop forward ${pf.local_port}:${pf.remote_port}`}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

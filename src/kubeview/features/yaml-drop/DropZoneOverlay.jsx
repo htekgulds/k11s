@@ -10,15 +10,15 @@ export function DropZoneOverlay({ isDragging }) {
     )}>
       <div className={cn(
         "border-2 border-dashed rounded-xl p-[48px_64px] text-center",
-        "border-[#39ff8a] font-mono"
+        "border-success/40 "
       )}>
-        <div className="text-6xl mb-3 text-[#39ff8a]">
+        <div className="text-6xl mb-3 text-success">
           📄
         </div>
-        <div className="text-xl text-[#bdd] mb-2">
+        <div className="text-xl text-fg mb-2">
           Drop YAML file here
         </div>
-        <div className="text-sm text-[#4a7a8a]">
+        <div className="text-sm text-muted">
           .yaml or .yml — will be applied to the active cluster
         </div>
       </div>

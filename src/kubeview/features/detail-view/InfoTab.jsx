@@ -14,7 +14,7 @@ function detailFields(obj, type) {
       {
         l: "Ready",
         v: (
-          <span className={cn("font-mono font-bold", obj.ready?.startsWith("0") ? "text-[#ff4d4d]" : "text-[#39ff8a]")}>
+          <span className={cn("font-bold", obj.ready?.startsWith("0") ? "text-danger" : "text-success")}>
             {obj.ready}
           </span>
         ),
@@ -23,17 +23,17 @@ function detailFields(obj, type) {
         l: "Restarts",
         v: (
           <span className={cn(
-            "font-mono font-bold",
-            obj.restarts > 5 ? "text-[#ff4d4d]" : obj.restarts > 0 ? "text-[#f5c518]" : "text-[#39ff8a]"
+            "font-bold",
+            obj.restarts > 5 ? "text-danger" : obj.restarts > 0 ? "text-warning" : "text-success"
           )}>
             {obj.restarts}
           </span>
         ),
       },
-      { l: "Node", v: <span className="text-[#7dd3fc] font-mono">{obj.node}</span> },
-      { l: "Pod IP", v: <span className="text-[#aac] font-mono">{obj.ip}</span> },
-      { l: "Image", v: <span className="text-[#c4b5fd] font-mono">{obj.image}</span>, wide: true },
-      { l: "Age", v: <span className="text-[#556] font-mono">{obj.age}</span> },
+      { l: "Node", v: <span className="text-primary ">{obj.node}</span> },
+      { l: "Pod IP", v: <span className="text-fg ">{obj.ip}</span> },
+      { l: "Image", v: <span className="text-info ">{obj.image}</span>, wide: true },
+      { l: "Age", v: <span className="text-muted ">{obj.age}</span> },
     ];
   }
   if (type === "deployments") {
@@ -41,60 +41,60 @@ function detailFields(obj, type) {
       {
         l: "Ready",
         v: (
-          <span className={cn("font-mono font-bold", obj.ready?.startsWith("0") ? "text-[#ff4d4d]" : "text-[#39ff8a]")}>
+          <span className={cn("font-bold", obj.ready?.startsWith("0") ? "text-danger" : "text-success")}>
             {obj.ready}
           </span>
         ),
       },
       { l: "Namespace", v: <Pill label={obj.namespace} color={nsColor(obj.namespace)} /> },
-      { l: "Up-to-date", v: <span className="text-[#aac] font-mono">{obj.up_to_date}</span> },
+      { l: "Up-to-date", v: <span className="text-fg ">{obj.up_to_date}</span> },
       {
         l: "Available",
         v: (
-          <span className={cn("font-mono font-bold", obj.available === 0 ? "text-[#ff4d4d]" : "text-[#39ff8a]")}>
+          <span className={cn("font-bold", obj.available === 0 ? "text-danger" : "text-success")}>
             {obj.available}
           </span>
         ),
       },
-      { l: "Strategy", v: <Pill label={obj.strategy || "RollingUpdate"} color="#7dd3fc" /> },
-      { l: "Image", v: <span className="text-[#c4b5fd] font-mono">{obj.image}</span>, wide: true },
-      { l: "Age", v: <span className="text-[#556] font-mono">{obj.age}</span> },
+      { l: "Strategy", v: <Pill label={obj.strategy || "RollingUpdate"} color="rgb(var(--primary))" /> },
+      { l: "Image", v: <span className="text-info ">{obj.image}</span>, wide: true },
+      { l: "Age", v: <span className="text-muted ">{obj.age}</span> },
     ];
   }
   if (type === "services") {
     return [
       {
         l: "Type",
-        v: <Pill label={obj.type} color={obj.type === "LoadBalancer" ? "#39ff8a" : "#7dd3fc"} />,
+        v: <Pill label={obj.type} color={obj.type === "LoadBalancer" ? "rgb(var(--success))" : "rgb(var(--primary))"} />,
       },
       { l: "Namespace", v: <Pill label={obj.namespace} color={nsColor(obj.namespace)} /> },
-      { l: "Cluster IP", v: <span className="text-[#7dd3fc] font-mono">{obj.cluster_ip}</span> },
+      { l: "Cluster IP", v: <span className="text-primary ">{obj.cluster_ip}</span> },
       {
         l: "External IP",
         v: (
-          <span className={cn("font-mono", obj.external_ip === "<none>" ? "text-[#334]" : "text-[#f5c518]")}>
+          <span className={cn("", obj.external_ip === "<none>" ? "text-faint" : "text-warning")}>
             {obj.external_ip}
           </span>
         ),
       },
-      { l: "Ports", v: <span className="text-[#fde68a] font-mono">{obj.ports}</span>, wide: true },
-      { l: "Age", v: <span className="text-[#556] font-mono">{obj.age}</span> },
+      { l: "Ports", v: <span className="text-warning ">{obj.ports}</span>, wide: true },
+      { l: "Age", v: <span className="text-muted ">{obj.age}</span> },
     ];
   }
   if (type === "nodes") {
     return [
       { l: "Status", v: <StatusDot status={obj.status} /> },
-      { l: "Roles", v: <Pill label={obj.roles} color="#7dd3fc" /> },
-      { l: "Version", v: <span className="text-[#c4b5fd] font-mono">{obj.version}</span> },
-      { l: "CPU", v: <span className="text-[#fde68a] font-mono">{obj.cpu}</span> },
-      { l: "Memory", v: <span className="text-[#86efac] font-mono">{obj.mem}</span> },
-      { l: "Pods", v: <span className="text-[#aac] font-mono">{obj.pods}</span> },
-      { l: "Age", v: <span className="text-[#556] font-mono">{obj.age}</span> },
+      { l: "Roles", v: <Pill label={obj.roles} color="rgb(var(--primary))" /> },
+      { l: "Version", v: <span className="text-info ">{obj.version}</span> },
+      { l: "CPU", v: <span className="text-warning ">{obj.cpu}</span> },
+      { l: "Memory", v: <span className="text-success ">{obj.mem}</span> },
+      { l: "Pods", v: <span className="text-fg ">{obj.pods}</span> },
+      { l: "Age", v: <span className="text-muted ">{obj.age}</span> },
     ];
   }
   return Object.entries(obj).map(([k, v]) => ({
     l: k.replace(/_/g, " "),
-    v: <span className="text-[#aac] font-mono">{String(v)}</span>,
+    v: <span className="text-fg ">{String(v)}</span>,
   }));
 }
 
@@ -111,7 +111,7 @@ export function InfoTab({ obj, type, related, onNavigate }) {
         </div>
         <div className="mt-[18px]">
           <div className={cn(
-            "text-[0.6rem] uppercase tracking-[0.1em] text-[#1e3a52] font-mono mb-[7px]"
+            "text-[11px] uppercase tracking-[0.1em] text-faint mb-[7px]"
           )}>
             Labels
           </div>
@@ -120,8 +120,8 @@ export function InfoTab({ obj, type, related, onNavigate }) {
               <span
                 key={l}
                 className={cn(
-                  "px-2 py-0.5 rounded text-[0.67rem] font-mono",
-                  "bg-[#081420] border border-[#0e2030] text-[#5a8aaa]"
+                  "px-2 py-0.5 rounded text-xs ",
+                  "bg-surface-2 border border-line text-fg-2"
                 )}
               >
                 {l}
@@ -132,12 +132,12 @@ export function InfoTab({ obj, type, related, onNavigate }) {
       </div>
       {related.length > 0 && (
         <div className={cn(
-          "w-[200px] border-l border-[#0a1018] overflow-y-auto flex-shrink-0",
-          "bg-[#050910]"
+          "w-[200px] border-l border-line overflow-y-auto flex-shrink-0",
+          "bg-surface"
         )}>
           <div className={cn(
-            "px-[11px] py-[4px] text-[0.59rem] uppercase tracking-[0.1em] font-mono",
-            "text-[#1e3a52]"
+            "px-[11px] py-[4px] text-[11px] uppercase tracking-[0.1em] ",
+            "text-faint"
           )}>
             Related
           </div>
@@ -148,31 +148,26 @@ export function InfoTab({ obj, type, related, onNavigate }) {
               onClick={() => onNavigate(r.resourceType, r.obj)}
               className={cn(
                 "w-full flex flex-col gap-[2px] text-left bg-transparent border-none",
-                "border-b border-[#080e16] px-[11px] py-[7px] cursor-pointer",
-                "hover:bg-[#0a1420] transition-colors"
+                "border-b border-line px-[11px] py-[7px] cursor-pointer",
+                "hover:bg-surface-2 transition-colors"
               )}
             >
               <div className="flex items-center justify-between">
-                <span className={cn(
-                  "text-[0.61rem] font-mono font-bold tracking-[0.04em]",
-                  `text-[${kindColor(r.kind)}]`
-                )}>
+                <span className="text-[11px] font-semibold" style={{ color: kindColor(r.kind) }}>
                   {r.kind}
                 </span>
                 <span
-                  className={cn(
-                    "w-[5px] h-[5px] rounded-full flex-shrink-0",
-                    `bg-[${STATUS_COLOR[r.status] || "#39ff8a"}]`
-                  )}
+                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                  style={{ background: STATUS_COLOR[r.status] || "rgb(var(--muted))" }}
                 />
               </div>
               <span className={cn(
-                "text-[0.7rem] font-mono overflow-hidden text-ellipsis whitespace-nowrap",
-                "text-[#7a9aaa]"
+                "text-[13px] overflow-hidden text-ellipsis whitespace-nowrap",
+                "text-fg-2"
               )}>
                 {r.name}
               </span>
-              {r.ns && <span className={cn("text-[0.62rem] font-mono", `text-[${nsColor(r.ns)}]`)}>{r.ns}</span>}
+              {r.ns && <span className="text-xs" style={{ color: nsColor(r.ns) }}>{r.ns}</span>}
             </button>
           ))}
         </div>

@@ -56,13 +56,13 @@ export function ConfigDataTab({ kind, name, namespace, clusterId }) {
   };
 
   const sourceLabel = (entry) => {
-    const color = entry.source_kind === "Secret" ? "text-[#fb923c]" : "text-[#c4b5fd]";
+    const color = entry.source_kind === "Secret" ? "text-warning" : "text-info";
     return { label: `${entry.source_kind}/${entry.source_name}`, color };
   };
 
   if (loading) {
     return (
-      <div className={cn("flex-1 flex items-center justify-center gap-2", "text-[#39ff8a] font-mono text-[0.76rem]")}>
+      <div className={cn("flex-1 flex items-center justify-center gap-2", "text-success font-mono text-[13px]")}>
         <Spinner /> Loading config data…
       </div>
     );
@@ -70,7 +70,7 @@ export function ConfigDataTab({ kind, name, namespace, clusterId }) {
 
   if (error) {
     return (
-      <div className={cn("flex-1 flex items-center justify-center", "text-[#ff4d4d] font-mono text-[0.76rem] p-5")}>
+      <div className={cn("flex-1 flex items-center justify-center", "text-danger font-mono text-[13px] p-5")}>
         {error}
       </div>
     );
@@ -81,7 +81,7 @@ export function ConfigDataTab({ kind, name, namespace, clusterId }) {
         {/* Filter toolbar */}
         <div className={cn(
           "flex items-center gap-2 px-3 py-[4px] flex-shrink-0",
-          "bg-[#050910] border-b border-[#080e18]"
+          "bg-surface border-b border-line"
         )}>
           <input
             type="text"
@@ -89,34 +89,34 @@ export function ConfigDataTab({ kind, name, namespace, clusterId }) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             className={cn(
-              "flex-1 rounded px-2 py-[3px] font-mono text-[0.7rem] outline-none",
-              "bg-[#0a1420] border border-[#12202e] text-[#d4e6f5]",
-              "focus:border-[#39ff8a]"
+              "flex-1 rounded px-2 py-[3px] font-mono text-[13px] outline-none",
+              "bg-surface-2 border border-line-strong text-fg",
+              "focus:border-success/40"
             )}
           />
-          <span className={cn("font-mono text-[0.62rem]", "text-[#0a1420]")}>
+          <span className={cn("font-mono text-xs", "text-faint")}>
             {(entries || []).length} entries
           </span>
         </div>
 
         {/* Table */}
         <div className="flex-1 overflow-auto">
-          <table className={cn("w-full border-collapse font-mono text-[0.74rem]")}>
+          <table className={cn("w-full border-collapse font-mono text-[13px]")}>
             <thead>
               <tr className={cn(
-                "bg-[#050910] text-[#4a7a8a] uppercase tracking-[0.05em]",
-                "text-[0.65rem] sticky top-0 z-10"
+                "bg-surface text-muted uppercase tracking-[0.05em]",
+                "text-xs sticky top-0 z-10"
               )}>
-                <th className={cn("px-[10px] py-[6px] text-left border-b border-[#080e18]")}>Key</th>
-                <th className={cn("px-[10px] py-[6px] text-left border-b border-[#080e18]")}>Value</th>
-                <th className={cn("px-[10px] py-[6px] text-left border-b border-[#080e18] w-[70px]")}>Binary</th>
-                <th className={cn("px-[10px] py-[6px] text-left border-b border-[#080e18]")}>Source</th>
+                <th className={cn("px-[10px] py-[6px] text-left border-b border-line")}>Key</th>
+                <th className={cn("px-[10px] py-[6px] text-left border-b border-line")}>Value</th>
+                <th className={cn("px-[10px] py-[6px] text-left border-b border-line w-[70px]")}>Binary</th>
+                <th className={cn("px-[10px] py-[6px] text-left border-b border-line")}>Source</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="p-5 text-center text-[#4a7a8a]">
+                  <td colSpan={4} className="p-5 text-center text-muted">
                     {entries && entries.length === 0 ? "No data entries" : "No matching entries"}
                   </td>
                 </tr>
@@ -137,21 +137,21 @@ export function ConfigDataTab({ kind, name, namespace, clusterId }) {
                     <tr
                       key={entry.key + "-" + i}
                       className={cn(
-                        "border-b border-[#080e18]",
+                        "border-b border-line",
                         i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                       )}
                     >
-                      <td className={cn("px-[10px] py-[5px] font-semibold text-[#d4e6f5] whitespace-nowrap")}>
+                      <td className={cn("px-[10px] py-[5px] font-semibold text-fg whitespace-nowrap")}>
                         {entry.key}
                       </td>
-                      <td className={cn("px-[10px] py-[5px] text-[#a0c0d0] max-w-[400px] overflow-hidden text-ellipsis word-break-all")}>
+                      <td className={cn("px-[10px] py-[5px] text-fg max-w-[400px] overflow-hidden text-ellipsis word-break-all")}>
                         {shortValue}
                         {showToggle && (
                           <button
                             type="button"
                             onClick={() => toggleReveal(entry.key)}
                             className={cn(
-                              "ml-1.5 font-mono text-[0.65rem] cursor-pointer text-[#39ff8a] underline underline-offset-1",
+                              "ml-1.5 font-mono text-xs cursor-pointer text-success underline underline-offset-1",
                               "bg-transparent border-none"
                             )}
                           >
@@ -159,7 +159,7 @@ export function ConfigDataTab({ kind, name, namespace, clusterId }) {
                           </button>
                         )}
                       </td>
-                      <td className={cn("px-[10px] py-[5px] whitespace-nowrap", entry.binary ? "text-[#fb923c]" : "text-[#4a7a8a]")}>
+                      <td className={cn("px-[10px] py-[5px] whitespace-nowrap", entry.binary ? "text-warning" : "text-muted")}>
                         {entry.binary ? "✓" : "—"}
                       </td>
                       <td className={cn("px-[10px] py-[5px] whitespace-nowrap", src.color)}>

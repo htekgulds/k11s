@@ -1,44 +1,64 @@
-export const mono = { fontFamily: "'JetBrains Mono', monospace" };
+// Colors as CSS-variable strings so inline styles follow the active theme.
+export const tokenColor = (name, alpha = 1) =>
+  alpha === 1 ? `rgb(var(--${name}))` : `rgb(var(--${name}) / ${alpha})`;
 
-export const STATUS_COLOR = {
-  Running: "#39ff8a",
-  Ready: "#39ff8a",
-  Bound: "#39ff8a",
-  Pending: "#f5c518",
-  NotReady: "#ff4d4d",
-  CrashLoopBackOff: "#ff4d4d",
-  Error: "#ff4d4d",
-  Terminating: "#f5c518",
-  OOMKilled: "#ff4d4d",
+// Semantic tone of a resource status
+export const STATUS_TONE = {
+  Running: "success",
+  Ready: "success",
+  Bound: "success",
+  Active: "success",
+  Succeeded: "info",
+  Completed: "info",
+  Pending: "warning",
+  ContainerCreating: "warning",
+  Terminating: "warning",
+  NotReady: "danger",
+  CrashLoopBackOff: "danger",
+  Error: "danger",
+  Failed: "danger",
+  OOMKilled: "danger",
+  ImagePullBackOff: "danger",
+  ErrImagePull: "danger",
 };
 
+export const statusTone = (status) => STATUS_TONE[status] || "muted";
+
+export const STATUS_COLOR = new Proxy(
+  {},
+  { get: (_, status) => (STATUS_TONE[status] ? tokenColor(STATUS_TONE[status]) : undefined) },
+);
+
+// Mid-tone hues readable on both light and dark surfaces
 export const NS_COLORS = [
-  "#7dd3fc",
-  "#f9a8d4",
-  "#86efac",
-  "#fde68a",
-  "#c4b5fd",
-  "#fb923c",
-  "#67e8f9",
+  "#1b84ff",
+  "#8657f4",
+  "#12aa48",
+  "#d69600",
+  "#e81e50",
+  "#0ea5e9",
+  "#d9468f",
 ];
 
 export const kindColorMap = {
-  Deployment: "#7dd3fc",
-  Pod: "#39ff8a",
-  Service: "#f9a8d4",
-  Ingress: "#fde68a",
-  ConfigMap: "#c4b5fd",
-  Secret: "#fb923c",
-  Node: "#67e8f9",
-  StatefulSet: "#a5f3fc",
-  PVC: "#fdba74",
+  Deployment: "#1b84ff",
+  Pod: "#12aa48",
+  Service: "#d9468f",
+  Ingress: "#d69600",
+  ConfigMap: "#8657f4",
+  Secret: "#ea580c",
+  Node: "#0ea5e9",
+  StatefulSet: "#0891b2",
+  PVC: "#f97316",
 };
 
-export const ENV_STYLE = {
-  prod: { bg: "#1a0808", border: "#ff4d4d44", text: "#ff4d4d" },
-  staging: { bg: "#1a1500", border: "#f5c51844", text: "#f5c518" },
-  dev: { bg: "#081a0a", border: "#39ff8a44", text: "#39ff8a" },
+export const ENV_TONE = {
+  prod: "danger",
+  staging: "warning",
+  dev: "success",
 };
+
+export const mono = { fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', monospace" };
 
 import { Cloud, Hexagon, Box, Triangle, Circle } from "lucide-react";
 

@@ -18,12 +18,17 @@ function decodeBase64(b64) {
   return bytes;
 }
 
+// The terminal stays dark in both app themes.
 const THEME = {
-  background: "#020408",
-  foreground: "#c8d6e5",
-  cursor: "#39ff8a",
-  cursorAccent: "#020408",
-  selectionBackground: "#1e3a5288",
+  background: "#0a0b0e",
+  foreground: "#d4d6e0",
+  cursor: "#d4d6e0",
+  cursorAccent: "#0a0b0e",
+  selectionBackground: "#1b84ff55",
+  black: "#1e2027", red: "#f8285a", green: "#17c653", yellow: "#f6b100",
+  blue: "#1b84ff", magenta: "#8657f4", cyan: "#22d3ee", white: "#d4d6e0",
+  brightBlack: "#5b5e6b", brightRed: "#ff5c82", brightGreen: "#4ade80", brightYellow: "#fcd34d",
+  brightBlue: "#60a5fa", brightMagenta: "#a78bfa", brightCyan: "#67e8f9", brightWhite: "#ffffff",
 };
 
 export function ShellTab({ obj, clusterId }) {
@@ -43,9 +48,9 @@ export function ShellTab({ obj, clusterId }) {
   // ── Terminal instance (one per tab) ───────────────────────────────────
   useEffect(() => {
     const term = new Terminal({
-      fontFamily: "'JetBrains Mono', monospace",
-      fontSize: 12,
-      lineHeight: 1.2,
+      fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', monospace",
+      fontSize: 12.5,
+      lineHeight: 1.25,
       cursorBlink: true,
       scrollback: 5000,
       theme: THEME,
@@ -167,64 +172,47 @@ export function ShellTab({ obj, clusterId }) {
   const running = status === "running";
   const busy = status === "connecting";
 
-  return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      {/* Toolbar */}
-      <div className={cn(
-        "px-3.5 py-[5px] border-b border-[#0a1018] flex items-center gap-2",
-        "bg-[#050910] flex-shrink-0"
-      )}>
-        <span className={cn(
-          "text-[0.59rem] uppercase tracking-[0.1em] font-mono",
-          running ? "text-[#39ff8a]" : "text-[#556]"
-        )}>
-          {running ? "● shell" : busy ? "… connecting" : "○ shell"}
-        </span>
+  const [size, setSize] = useState(null);
+  useEffect(() => {
+    const t = termRef.current;
+    if (!t) return;
+    const sub = t.onResize(({ cols, rows }) => setSize(`${cols}×${rows}`));
+    setSize(`${t.cols}×${t.rows}`);
+    return () => sub.dispose();
+  }, []);
 
-        {containers.length > 1 && (
+  return (
+    <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-line flex-shrink-0">
+        {containers.length > 1 ? (
           <select
             value={container}
             onChange={(e) => setContainer(e.target.value)}
             disabled={running || busy}
-            className={cn(
-              "px-1.5 py-[2px] rounded text-[0.67rem] font-mono outline-none",
-              "bg-[#080e18] border border-[#0e1f2e] text-[#7dd3fc] disabled:opacity-50"
-            )}
+            title="Container"
+            className="h-[26px] px-2 rounded-md border border-line-strong bg-surface text-fg-2 text-xs font-medium outline-none cursor-pointer disabled:opacity-60"
           >
             {containers.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-        )}
-
+        ) : container ? (
+          <span className="chip cursor-default">{container}</span>
+        ) : null}
+        <span className={cn(
+          "chip cursor-default",
+          running ? "chip-live" : status === "error" ? "border-transparent bg-danger/10 text-danger" : ""
+        )}>
+          {running && <span className="w-1.5 h-1.5 rounded-full bg-success" />}
+          {running ? "Connected" : busy ? "Connecting…" : status === "error" ? "Failed" : "Disconnected"}
+        </span>
+        {size && <span className="text-xs text-muted">{size}</span>}
+        <span className="flex-1" />
         {running ? (
-          <button
-            type="button"
-            onClick={stopShell}
-            className={cn(
-              "ml-auto px-2 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
-              "bg-transparent border border-[#3a1a1a] text-[#ff6b6b]",
-              "hover:bg-[#1a0a0a] hover:border-[#5a1a1a]"
-            )}
-          >
-            ■ stop
-          </button>
+          <button type="button" onClick={stopShell} className="chip text-danger">Disconnect</button>
         ) : (
-          <button
-            type="button"
-            onClick={startShell}
-            disabled={busy}
-            className={cn(
-              "ml-auto px-2 py-[2px] rounded text-[0.67rem] font-mono cursor-pointer",
-              "bg-transparent border border-[#0e1f2e] text-[#39ff8a]",
-              "hover:bg-[#0a1420] hover:border-[#1a3a4a] disabled:opacity-50"
-            )}
-          >
-            ↻ restart
-          </button>
+          <button type="button" onClick={startShell} disabled={busy} className="chip disabled:opacity-50">Reconnect</button>
         )}
       </div>
-
-      {/* Terminal */}
-      <div className="flex-1 min-h-0 bg-[#020408] p-[6px_8px]">
+      <div className="flex-1 min-h-0 bg-[#0a0b0e] px-3 py-2">
         <div ref={hostRef} className="w-full h-full" />
       </div>
     </div>

@@ -1,25 +1,22 @@
-import { getAvailableTabs } from "./detailTabs";
+import { DETAIL_TABS, getAvailableTabs } from "./detailTabs";
 import { cn } from "../../utils/cn";
 
 export function DetailTabs({ type, subTab, onGoTab }) {
   const dtabs = getAvailableTabs(type);
-
   return (
-    <div className="flex">
-      {dtabs.map((t) => (
+    <div className="flex items-center gap-[22px] border-b border-line flex-shrink-0">
+      {dtabs.map((t, i) => (
         <button
           key={t}
           type="button"
           onClick={() => onGoTab(t)}
+          title={i < 9 ? `${DETAIL_TABS[t]?.label || t}  (${i + 1})` : undefined}
           className={cn(
-            "px-[13px] py-[5px] font-mono text-[0.69rem] uppercase tracking-[0.07em] cursor-pointer",
-            "border-none bg-transparent border-b-2 transition-colors",
-            subTab === t
-              ? "border-[#39ff8a] text-[#dde] font-bold"
-              : "border-transparent text-[#2d4a6a] font-normal hover:text-[#556] hover:border-[#1a3a4a]"
+            "py-2.5 -mb-px border-b-2 text-[13px] font-medium cursor-pointer transition-colors",
+            subTab === t ? "border-primary text-primary" : "border-transparent text-muted hover:text-fg"
           )}
         >
-          {t}
+          {DETAIL_TABS[t]?.label || t}
         </button>
       ))}
     </div>

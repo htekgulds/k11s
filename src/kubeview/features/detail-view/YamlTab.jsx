@@ -87,7 +87,7 @@ export function YamlTab({ obj, type, clusterId }) {
       <span>
         {parts.map((p, j) =>
           p.toLowerCase() === searchText.toLowerCase()
-            ? <span key={j} className="bg-[#ffd70033] text-[#ffd700] rounded px-[1px]">{p}</span>
+            ? <span key={j} className="bg-warning/20 text-warning rounded px-[1px]">{p}</span>
             : <span key={j}>{p}</span>
         )}
       </span>
@@ -97,23 +97,23 @@ export function YamlTab({ obj, type, clusterId }) {
   // Syntax color for YAML keys
   const lineColor = (line) => {
     const ind = line.match(/^(\s*)/)?.[1]?.length ?? 0;
-    if (line.trim().startsWith("#")) return "text-[#1e3a52]";
-    if (ind === 0 && /\w+:/.test(line)) return "text-[#7dd3fc]";
-    if (ind <= 2 && /\w+:/.test(line)) return "text-[#c4b5fd]";
-    if (/\w+:/.test(line)) return "text-[#a5f3fc]";
-    if (/^(\s*)-/.test(line)) return "text-[#86efac]";
-    return "text-[#fde68a]";
+    if (line.trim().startsWith("#")) return "text-faint";
+    if (ind === 0 && /\w+:/.test(line)) return "text-primary";
+    if (ind <= 2 && /\w+:/.test(line)) return "text-info";
+    if (/\w+:/.test(line)) return "text-primary";
+    if (/^(\s*)-/.test(line)) return "text-success";
+    return "text-warning";
   };
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       {/* Toolbar */}
       <div className={cn(
-        "flex items-center gap-2 px-[13px] py-[5px] border-b border-[#0a1018]",
-        "bg-[#050910] flex-shrink-0 flex-wrap"
+        "flex items-center gap-2 px-[13px] py-[5px] border-b border-line",
+        "bg-surface flex-shrink-0 flex-wrap"
       )}>
         <span className={cn(
-          "font-mono text-[0.59rem] uppercase tracking-[0.1em] text-[#1e3a52]"
+          "font-mono text-[11px] uppercase tracking-[0.1em] text-faint"
         )}>
           {editing ? "editing" : "manifest"}
         </span>
@@ -124,10 +124,10 @@ export function YamlTab({ obj, type, clusterId }) {
               type="button"
               onClick={() => setHideMF((p) => !p)}
               className={cn(
-                "px-2 py-0.5 rounded border text-[0.67rem] font-mono cursor-pointer",
-                "bg-transparent border-[#0e1f2e]",
-                hideMF ? "text-[#1e3a52]" : "text-[#7dd3fc]",
-                "hover:bg-[#0a1420]"
+                "px-2 py-0.5 rounded border text-xs font-mono cursor-pointer",
+                "bg-transparent border-line-strong",
+                hideMF ? "text-faint" : "text-primary",
+                "hover:bg-surface-2"
               )}
             >
               {hideMF ? "show managed fields" : "hide managed fields"}
@@ -136,10 +136,10 @@ export function YamlTab({ obj, type, clusterId }) {
               type="button"
               onClick={handleCopy}
               className={cn(
-                "px-2 py-0.5 rounded border text-[0.67rem] font-mono cursor-pointer",
-                "bg-transparent border-[#0e1f2e]",
-                copied ? "text-[#39ff8a]" : "text-[#4a7a8a]",
-                "hover:bg-[#0a1420]"
+                "px-2 py-0.5 rounded border text-xs font-mono cursor-pointer",
+                "bg-transparent border-line-strong",
+                copied ? "text-success" : "text-muted",
+                "hover:bg-surface-2"
               )}
             >
               {copied ? "✓ copied" : "📋 copy"}
@@ -152,9 +152,9 @@ export function YamlTab({ obj, type, clusterId }) {
                 [{ name: "YAML", extensions: ["yaml"] }],
               )}
               className={cn(
-                "px-2 py-0.5 rounded border text-[0.67rem] font-mono cursor-pointer",
-                "bg-transparent border-[#0e1f2e] text-[#4a7a8a]",
-                "hover:bg-[#0a1420]"
+                "px-2 py-0.5 rounded border text-xs font-mono cursor-pointer",
+                "bg-transparent border-line-strong text-muted",
+                "hover:bg-surface-2"
               )}
               title="Export to file"
             >
@@ -168,18 +168,18 @@ export function YamlTab({ obj, type, clusterId }) {
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               className={cn(
-                "font-mono text-[0.67rem] w-32 px-2 py-0.5 rounded border outline-none",
-                "bg-[#0a1018] text-[#8ab]",
-                searchText ? "border-[#ffd70044]" : "border-[#0e1f2e]"
+                "font-mono text-xs w-32 px-2 py-0.5 rounded border outline-none",
+                "bg-surface-2 text-fg-2",
+                searchText ? "border-warning/25" : "border-line-strong"
               )}
             />
             <button
               type="button"
               onClick={handleEdit}
               className={cn(
-                "ml-auto px-2 py-0.5 rounded border text-[0.67rem] font-mono cursor-pointer",
-                "bg-transparent border-[#0e1f2e] text-[#fb923c]",
-                "hover:bg-[#0a1420]"
+                "ml-auto px-2 py-0.5 rounded border text-xs font-mono cursor-pointer",
+                "bg-transparent border-line-strong text-warning",
+                "hover:bg-surface-2"
               )}
             >
               ✏️ edit & apply
@@ -189,16 +189,16 @@ export function YamlTab({ obj, type, clusterId }) {
 
         {editing && (
           <>
-            <span className={cn("font-mono text-[0.6rem] text-[#fb923c]")}>
+            <span className={cn("font-mono text-[11px] text-warning")}>
               edit the YAML and apply, or cancel
             </span>
             <button
               type="button"
               onClick={handleCancel}
               className={cn(
-                "ml-auto px-2 py-0.5 rounded border text-[0.67rem] font-mono cursor-pointer",
-                "bg-transparent border-[#3a1a1a] text-[#ff6b6b]",
-                "hover:bg-[#1a0a0a]"
+                "ml-auto px-2 py-0.5 rounded border text-xs font-mono cursor-pointer",
+                "bg-transparent border-danger/30 text-danger",
+                "hover:bg-danger/10"
               )}
             >
               cancel
@@ -208,10 +208,10 @@ export function YamlTab({ obj, type, clusterId }) {
               onClick={handleApply}
               disabled={applying}
               className={cn(
-                "px-2 py-0.5 rounded border text-[0.67rem] font-mono cursor-pointer",
+                "px-2 py-0.5 rounded border text-xs font-mono cursor-pointer",
                 applying
-                  ? "bg-[#0a1a0a] border-[#1a3a1a] text-[#1e3a52] cursor-not-allowed"
-                  : "bg-transparent border-[#1a3a1a] text-[#39ff8a] hover:bg-[#0a1a0a]"
+                  ? "bg-success/10 border-success/30 text-faint cursor-not-allowed"
+                  : "bg-transparent border-success/30 text-success hover:bg-success/10"
               )}
             >
               {applying ? "⏳ applying…" : "💾 save & apply"}
@@ -223,10 +223,10 @@ export function YamlTab({ obj, type, clusterId }) {
       {/* Result banner */}
       {result && (
         <div className={cn(
-          "px-[13px] py-[6px] font-mono text-[0.72rem] border-b border-[#0a1018] flex-shrink-0",
+          "px-[13px] py-[6px] font-mono text-[13px] border-b border-line flex-shrink-0",
           result.ok
-            ? "bg-[#0a1a0a] text-[#39ff8a]"
-            : "bg-[#1a0a0a] text-[#ff6b6b]"
+            ? "bg-success/10 text-success"
+            : "bg-danger/10 text-danger"
         )}>
           {result.ok ? "✅ Applied" : "❌ Error"}: {result.message}
         </div>
@@ -235,8 +235,8 @@ export function YamlTab({ obj, type, clusterId }) {
       {/* Search match counter */}
       {searchText && !editing && (
         <div className={cn(
-          "px-[13px] py-[2px] font-mono text-[0.62rem] border-b border-[#0a1018] flex-shrink-0",
-          "text-[#ffd70088] bg-[#0a0f18]"
+          "px-[13px] py-[2px] font-mono text-xs border-b border-line flex-shrink-0",
+          "text-warning/55 bg-surface"
         )}>
           {lines.filter((l) => l.toLowerCase().includes(searchText.toLowerCase())).length} matches
         </div>
@@ -245,7 +245,7 @@ export function YamlTab({ obj, type, clusterId }) {
       {/* Body */}
       <div className="flex-1 overflow-auto p-[10px_13px]">
         {fetching ? (
-          <div className={cn("flex items-center gap-2 font-mono text-[0.72rem]", "text-[#39ff8a]")}>
+          <div className={cn("flex items-center gap-2 font-mono text-[13px]", "text-success")}>
             <Spinner /> Loading…
           </div>
         ) : editing ? (
@@ -254,17 +254,17 @@ export function YamlTab({ obj, type, clusterId }) {
             onChange={(e) => setEditContent(e.target.value)}
             spellCheck={false}
             className={cn(
-              "w-full h-full min-h-[300px] font-mono text-[0.71rem] leading-[1.7] p-2.5",
-              "bg-[#020408] border border-[#0e1f2e] rounded text-[#bcc]",
+              "w-full h-full min-h-[300px] font-mono text-[13px] leading-[1.7] p-2.5",
+              "bg-surface border border-line-strong rounded text-fg",
               "resize-none outline-none"
             )}
           />
         ) : (
-          <pre className={cn("m-0 font-mono text-[0.71rem] leading-[1.9] flex")}>
+          <pre className={cn("m-0 font-mono text-[13px] leading-[1.9] flex")}>
             {/* Line numbers gutter */}
             <span className={cn(
               "select-none text-right pr-[14px] min-w-[36px] flex-shrink-0",
-              "text-[#0e1a2a]"
+              "text-faint"
             )}>
               {lines.map((_, i) => (
                 <span key={i} className="block">{i + 1}</span>
@@ -277,7 +277,7 @@ export function YamlTab({ obj, type, clusterId }) {
                   key={i}
                   className={cn(
                     "block",
-                    yaml?.error ? "text-[#ff6b6b]" : lineColor(line)
+                    yaml?.error ? "text-danger" : lineColor(line)
                   )}
                 >
                   {highlightLine(line, i)}
