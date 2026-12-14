@@ -1,6 +1,7 @@
 export {
   listClusters, clusterHealth, getDefaultContext,
   addKubeconfig, addKubeconfigByPath, getKubeconfigPaths, removeKubeconfigPath,
+  setClusterProxy,
 } from "./clusters";
 
 export {

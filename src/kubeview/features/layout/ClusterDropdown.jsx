@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { ChevronsUpDown, Check, FilePlus, FileInput } from "lucide-react";
+import { ChevronsUpDown, Check, FilePlus, FileInput, Network } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { ENV_TONE } from "../../theme";
 
@@ -24,7 +24,7 @@ function Avatar({ cluster, size = 30 }) {
 }
 
 // Sidebar cluster switcher card + dropdown (switch / add kubeconfig).
-export function ClusterDropdown({ clusters, activeCluster, onSwitch, onAddCluster, onAddKubeconfigByPath }) {
+export function ClusterDropdown({ clusters, activeCluster, onSwitch, onAddCluster, onAddKubeconfigByPath, onEditProxy }) {
   const [open, setOpen] = useState(false);
   const [pathMode, setPathMode] = useState(false);
   const [path, setPath] = useState("");
@@ -52,6 +52,7 @@ export function ClusterDropdown({ clusters, activeCluster, onSwitch, onAddCluste
 
   const meta = [activeCluster.env, activeCluster.provider, activeCluster.region !== "—" && activeCluster.region]
     .filter(Boolean).join(" · ");
+  const proxyHost = activeCluster.proxy?.replace(/^[a-z0-9]+:\/\//, "");
 
   return (
     <div ref={ref} className="relative mx-3 mb-2">
@@ -67,7 +68,9 @@ export function ClusterDropdown({ clusters, activeCluster, onSwitch, onAddCluste
         <Avatar cluster={activeCluster} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold text-[12.5px] text-fg">{activeCluster.label}</span>
-          <span className="block truncate text-[11px] text-muted">{meta}</span>
+          <span className="block truncate text-[11px] text-muted">
+            {proxyHost ? <span className="inline-flex items-center gap-1" title={activeCluster.proxy}><Network size={11} className="text-primary" />via {proxyHost}</span> : meta}
+          </span>
         </span>
         <ChevronsUpDown size={15} className="text-muted flex-shrink-0" />
       </button>
@@ -87,6 +90,7 @@ export function ClusterDropdown({ clusters, activeCluster, onSwitch, onAddCluste
               >
                 <Avatar cluster={cl} size={22} />
                 <span className="truncate flex-1">{cl.label}</span>
+                {cl.proxy && <Network size={13} className="text-muted flex-shrink-0" title={`Proxy: ${cl.proxy}`} />}
                 <span
                   className="text-[10.5px] font-medium px-1.5 rounded"
                   style={{ color: `rgb(var(--${tone}))`, background: `rgb(var(--${tone}) / 0.12)` }}
@@ -98,6 +102,11 @@ export function ClusterDropdown({ clusters, activeCluster, onSwitch, onAddCluste
             );
           })}
           <div className="my-1 border-t border-line" />
+          <button type="button" className="menu-item" onClick={() => { setOpen(false); onEditProxy?.(activeCluster); }}>
+            <Network size={15} className="text-muted" />
+            <span className="flex-1">Proxy…</span>
+            {activeCluster.proxy && <span className="text-[11px] text-primary truncate max-w-[110px]">{proxyHost}</span>}
+          </button>
           {pathMode ? (
             <div className="px-2 py-1.5 flex gap-1.5">
               <input

@@ -55,6 +55,11 @@ fn get_default_context() -> Option<String> {
     clusters::get_default_context()
 }
 
+#[tauri::command]
+fn set_cluster_proxy(context: String, url: Option<String>) -> Result<Vec<clusters::ClusterInfo>, String> {
+    clusters::set_cluster_proxy(&context, url)
+}
+
 // ── Watcher commands (need direct access to watchers::WatcherManager) ───────
 
 #[tauri::command]
@@ -106,6 +111,7 @@ pub fn run() {
             add_kubeconfig_folder,
             get_kubeconfig_paths,
             remove_kubeconfig_path,
+            set_cluster_proxy,
             // Resources
             list_nodes,
             list_pods,

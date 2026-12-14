@@ -5,13 +5,23 @@ use crate::clusters;
 
 pub(crate) async fn make_client(context: Option<String>) -> Result<Client, String> {
     let kc = clusters::load_merged_kubeconfig()?;
+    let ctx_name = context.clone().or_else(|| kc.current_context.clone());
     let opts = KubeConfigOptions {
         context: context.clone(),
         ..Default::default()
     };
-    let config = Config::from_custom_kubeconfig(kc, &opts)
+    let mut config = Config::from_custom_kubeconfig(kc, &opts)
         .await
         .map_err(|e| format!("Failed to load kubeconfig: {e}"))?;
+
+    // App-level proxy override (otherwise kubeconfig `proxy-url` applies)
+    if let Some(proxy) = ctx_name.as_deref().and_then(clusters::proxy_for_context) {
+        let uri = proxy
+            .parse()
+            .map_err(|e| format!("Invalid proxy URL \"{proxy}\": {e}"))?;
+        config.proxy_url = Some(uri);
+    }
+
     Client::try_from(config).map_err(|e| format!("Failed to create client: {e}"))
 }
 

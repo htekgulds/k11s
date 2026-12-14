@@ -38,3 +38,8 @@ export async function getKubeconfigPaths() {
 export async function removeKubeconfigPath(path) {
   return invoke("remove_kubeconfig_path", { path });
 }
+
+/** Set (url) or clear (null) the app-level proxy for a context. */
+export async function setClusterProxy(context, url) {
+  return invoke("set_cluster_proxy", { context, url: url || null });
+}

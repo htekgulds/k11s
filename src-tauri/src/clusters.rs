@@ -1,5 +1,6 @@
 use kube::config::Kubeconfig;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 const COLORS: &[&str] = &["#ff4d4d", "#fb923c", "#f5c518", "#39ff8a", "#7dd3fc", "#c4b5fd"];
@@ -13,14 +14,19 @@ pub struct ClusterInfo {
     pub region: String,
     pub context: String,
     pub color: String,
+    /// App-level proxy override for this context (socks5:// or http://)
+    pub proxy: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct AppConfig {
     #[serde(default)]
     kubeconfigs: Vec<String>,
     #[serde(default)]
     default_context: Option<String>,
+    /// Per-context proxy URL (context name → socks5://host:port | http://host:port)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    proxies: BTreeMap<String, String>,
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -34,13 +40,13 @@ fn config_path() -> Option<PathBuf> {
 fn read_app_config() -> AppConfig {
     let path = match config_path() {
         Some(p) => p,
-        None => return AppConfig { kubeconfigs: vec![], default_context: None },
+        None => return AppConfig::default(),
     };
     let content = match std::fs::read_to_string(&path) {
         Ok(c) => c,
-        Err(_) => return AppConfig { kubeconfigs: vec![], default_context: None },
+        Err(_) => return AppConfig::default(),
     };
-    serde_json::from_str(&content).unwrap_or(AppConfig { kubeconfigs: vec![], default_context: None })
+    serde_json::from_str(&content).unwrap_or(AppConfig::default())
 }
 
 fn write_app_config(config: &AppConfig) -> Result<(), String> {
@@ -265,6 +271,7 @@ pub fn get_default_context() -> Option<String> {
 
 pub fn list_clusters() -> Result<Vec<ClusterInfo>, String> {
     let kc = load_merged_kubeconfig()?;
+    let proxies = read_app_config().proxies;
 
     let clusters: Vec<ClusterInfo> = kc
         .contexts
@@ -282,6 +289,7 @@ pub fn list_clusters() -> Result<Vec<ClusterInfo>, String> {
             let region = infer_region(&context, &provider);
             let color = COLORS[i % COLORS.len()].to_string();
             ClusterInfo {
+                proxy: proxies.get(&name).cloned(),
                 label: name.clone(),
                 id: name,
                 env,
@@ -294,4 +302,60 @@ pub fn list_clusters() -> Result<Vec<ClusterInfo>, String> {
         .collect();
 
     Ok(clusters)
+}
+
+// ── Proxy ──────────────────────────────────────────────────────────────────
+
+/// Validate and normalise a proxy URL. Supported: socks5://, http://.
+fn normalize_proxy(url: &str) -> Result<String, String> {
+    let url = url.trim();
+    let uri: http::Uri = url.parse().map_err(|e| format!("Invalid proxy URL \"{url}\": {e}"))?;
+    match uri.scheme_str() {
+        Some("socks5") | Some("http") => {}
+        Some(other) => return Err(format!("Unsupported proxy scheme \"{other}\" (use socks5:// or http://)")),
+        None => return Err("Proxy URL needs a scheme, e.g. socks5://127.0.0.1:1080".to_string()),
+    }
+    if uri.host().map_or(true, str::is_empty) {
+        return Err("Proxy URL needs a host".to_string());
+    }
+    if uri.port_u16().is_none() {
+        return Err("Proxy URL needs a port, e.g. socks5://127.0.0.1:1080".to_string());
+    }
+    Ok(url.trim_end_matches('/').to_string())
+}
+
+/// App-level proxy configured for a context (None = use kubeconfig as-is).
+pub(crate) fn proxy_for_context(context: &str) -> Option<String> {
+    read_app_config().proxies.get(context).cloned()
+}
+
+/// Set (Some) or clear (None / empty) the proxy for a context.
+pub fn set_cluster_proxy(context: &str, url: Option<String>) -> Result<Vec<ClusterInfo>, String> {
+    let mut config = read_app_config();
+    match url.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+        Some(u) => {
+            let norm = normalize_proxy(u)?;
+            config.proxies.insert(context.to_string(), norm);
+        }
+        None => {
+            config.proxies.remove(context);
+        }
+    }
+    write_app_config(&config)?;
+    list_clusters()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_proxy;
+
+    #[test]
+    fn proxy_url_validation() {
+        assert_eq!(normalize_proxy(" socks5://127.0.0.1:1080/ ").unwrap(), "socks5://127.0.0.1:1080");
+        assert_eq!(normalize_proxy("http://proxy.local:3128").unwrap(), "http://proxy.local:3128");
+        assert!(normalize_proxy("127.0.0.1:1080").is_err());
+        assert!(normalize_proxy("socks5://127.0.0.1").is_err());
+        assert!(normalize_proxy("https://proxy:443").is_err());
+        assert!(normalize_proxy("socks4://h:1").is_err());
+    }
 }

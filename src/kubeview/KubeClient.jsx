@@ -11,7 +11,7 @@ import {
   addKubeconfig, addKubeconfigByPath,
   k8sInvoke, listResource, discoverResources,
   startWatchers, stopWatchers, onResourceUpdate,
-  readDroppedFile,
+  readDroppedFile, setClusterProxy, clusterHealth,
 } from "./api";
 
 import { useClustersStore } from "./stores";
@@ -22,6 +22,7 @@ import { useToasts, ToastContainer } from "./components/ui/Toast";
 
 import { CommandPalette } from "./features/command-palette/CommandPalette";
 import { ShortcutsModal } from "./features/layout/ShortcutsModal";
+import { ProxyModal } from "./features/layout/ProxyModal";
 import { TopBar } from "./features/layout/TopBar";
 import { Sidebar } from "./features/layout/Sidebar";
 import { StatusBar } from "./features/layout/StatusBar";
@@ -258,6 +259,27 @@ export default function KubeClient() {
       addToast(`Failed to add kubeconfig: ${e}`, "error");
     }
   }, [addToast]);
+
+  // ── Proxy settings ──────────────────────────────────────────────────────
+
+  const [proxyCluster, setProxyCluster] = useState(null);
+
+  const handleSaveProxy = useCallback(async (url) => {
+    const ctx = proxyCluster.id;
+    const updated = await setClusterProxy(ctx, url);
+    setClusters(assignClusterColors(updated));
+    // Reconnect watchers so they pick up the new transport
+    if (ctx === activeIdRef.current) {
+      await stopWatchers(ctx).catch(() => {});
+      startWatchers(ctx).catch(() => {});
+    }
+    try {
+      const ok = await clusterHealth(ctx);
+      return { ok: !!ok };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
+  }, [proxyCluster, setClusters]);
 
   // ── Command palette items ───────────────────────────────────────────────
 
@@ -611,6 +633,13 @@ export default function KubeClient() {
         onClose={() => { setCmdOpen(false); setCmdQuery(""); }}
       />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {proxyCluster && (
+        <ProxyModal
+          cluster={clusters.find((c) => c.id === proxyCluster.id) || proxyCluster}
+          onSave={handleSaveProxy}
+          onClose={() => setProxyCluster(null)}
+        />
+      )}
 
       <DropZoneOverlay isDragging={dropOver} />
       {previewContent && (
@@ -633,6 +662,7 @@ export default function KubeClient() {
         onOpenResource={openResourceView}
         onAddCluster={handleAddCluster}
         onAddKubeconfigByPath={handleAddKubeconfigByPath}
+        onEditProxy={setProxyCluster}
         discoveredResources={discoveredResources}
       />
 

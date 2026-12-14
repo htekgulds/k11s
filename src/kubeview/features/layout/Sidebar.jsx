@@ -18,6 +18,7 @@ export function Sidebar({
   onOpenResource,
   onAddCluster,
   onAddKubeconfigByPath,
+  onEditProxy,
   discoveredResources,
 }) {
   const [otherOpen, setOtherOpen] = useState(false);
@@ -68,6 +69,7 @@ export function Sidebar({
         onSwitch={onSwitchCluster}
         onAddCluster={onAddCluster}
         onAddKubeconfigByPath={onAddKubeconfigByPath}
+        onEditProxy={onEditProxy}
       />
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3">
