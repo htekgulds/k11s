@@ -25,13 +25,14 @@ fi
 echo "==> Installing to $LIB_DIR/k11s"
 install -Dm755 "$BUILT" "$LIB_DIR/k11s"
 
-# Wrapper: WebKitGTK needs compositing disabled on some GPUs/drivers
-# (same env as `npm run tauri`). Override by exporting it yourself.
+# Wrapper: WebKitGTK compositing and the DMA-BUF renderer cause blank windows on
+# some GPUs/drivers (NVIDIA, some Wayland setups, VMs). Override by exporting them yourself.
 echo "==> Writing launcher $BIN_DIR/k11s"
 mkdir -p "$BIN_DIR"
 cat > "$BIN_DIR/k11s" <<EOF
 #!/bin/sh
 export WEBKIT_DISABLE_COMPOSITING_MODE="\${WEBKIT_DISABLE_COMPOSITING_MODE:-1}"
+export WEBKIT_DISABLE_DMABUF_RENDERER="\${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
 exec "$LIB_DIR/k11s" "\$@"
 EOF
 chmod 755 "$BIN_DIR/k11s"
