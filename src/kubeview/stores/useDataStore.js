@@ -53,16 +53,14 @@ export function useDataStore() {
     }
   }, []);
 
-  const getTF = useCallback((cid, activeClusterId) => {
-    const key = cid || activeClusterId;
-    return tabFilters[key] || { filter: "", namespace: "All" };
+  const getTF = useCallback((cid) => {
+    return tabFilters[cid] || { filter: "", namespace: "All" };
   }, [tabFilters]);
 
-  const setTF = useCallback((cid, activeClusterId, patch) => {
-    const key = cid || activeClusterId;
+  const setTF = useCallback((cid, patch) => {
     setTabFilters((prev) => {
-      const current = prev[key] || { filter: "", namespace: "All" };
-      return { ...prev, [key]: { ...current, ...patch } };
+      const current = prev[cid] || { filter: "", namespace: "All" };
+      return { ...prev, [cid]: { ...current, ...patch } };
     });
   }, []);
 

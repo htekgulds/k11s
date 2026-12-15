@@ -241,7 +241,7 @@ export function ResourceListTab({
   const rows = table.getRowModel().rows;
 
   // ── Keyboard: / filter, ↑↓ select, ↵ open ──────────────────────────────
-  useHotkeys("/", () => filterRef.current?.focus(), { preventDefault: true }, []);
+  useHotkeys("/", () => filterRef.current?.focus(), { useKey: true, preventDefault: true }, []);
   useHotkeys("down", () => setCursor((c) => Math.min(c + 1, rows.length - 1)), { preventDefault: true }, [rows.length]);
   useHotkeys("up", () => setCursor((c) => Math.max(c - 1, 0)), { preventDefault: true }, []);
   useHotkeys("enter", () => { if (rows[cursor]) onSelect(rows[cursor].original); }, [rows, cursor, onSelect]);

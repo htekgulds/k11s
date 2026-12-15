@@ -7,7 +7,7 @@ use k8s_openapi::api::apps::v1::{Deployment, StatefulSet};
 use k8s_openapi::api::core::v1::{ConfigMap, Node, PersistentVolumeClaim, Pod, Secret, Service};
 use k8s_openapi::api::networking::v1::Ingress;
 use futures::StreamExt;
-use kube::runtime::watcher;
+use kube::runtime::{watcher, WatchStreamExt};
 use kube::api::Api;
 use kube::Client;
 use kube::Resource;
@@ -211,6 +211,17 @@ async fn run_watcher(
     }
 }
 
+/// 404 (API not served, e.g. autoscaling/v2 on old clusters) and 403 (no RBAC)
+/// won't fix themselves by retrying — stop the watcher instead of looping.
+fn is_fatal(e: &watcher::Error) -> bool {
+    let api_err = match e {
+        watcher::Error::InitialListFailed(kube::Error::Api(ae))
+        | watcher::Error::WatchStartFailed(kube::Error::Api(ae)) => ae,
+        _ => return false,
+    };
+    matches!(api_err.code, 403 | 404)
+}
+
 async fn watch_type<K, F>(
     app: tauri::AppHandle,
     context: String,
@@ -224,7 +235,7 @@ async fn watch_type<K, F>(
     F: Fn(K) -> Value + Send + 'static,
 {
     let api = Api::<K>::all(client);
-    let stream = watcher(api, watcher::Config::default());
+    let stream = watcher(api, watcher::Config::default()).default_backoff();
     tokio::pin!(stream);
 
     use futures::StreamExt;
@@ -249,8 +260,12 @@ async fn watch_type<K, F>(
                     }
                     Some(Ok(watcher::Event::Init)) => {}
                     Some(Err(e)) => {
-                        eprintln!("watcher error for {resource_type}: {e:?}");
-                        // watcher auto-recovers
+                        if is_fatal(&e) {
+                            eprintln!("watcher for {resource_type} stopped: {e}");
+                            emit(&app, &context, &resource_type, "init_done", "", "", None);
+                            break;
+                        }
+                        eprintln!("watcher error for {resource_type}: {e}");
                     }
                     None => break,
                 }
@@ -267,7 +282,7 @@ async fn watch_nodes(
     cancel: CancellationToken,
 ) {
     let api = Api::<Node>::all(client.clone());
-    let stream = watcher(api, watcher::Config::default());
+    let stream = watcher(api, watcher::Config::default()).default_backoff();
     tokio::pin!(stream);
 
     loop {
@@ -290,7 +305,11 @@ async fn watch_nodes(
                     }
                     Some(Ok(watcher::Event::Init)) => {}
                     Some(Err(e)) => {
-                        eprintln!("watcher error for nodes: {e:?}");
+                        if is_fatal(&e) {
+                            eprintln!("watcher for nodes stopped: {e}");
+                            break;
+                        }
+                        eprintln!("watcher error for nodes: {e}");
                     }
                     None => break,
                 }
