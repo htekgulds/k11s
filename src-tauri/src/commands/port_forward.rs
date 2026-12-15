@@ -10,9 +10,10 @@ pub(crate) async fn start_port_forward(
     namespace: String,
     pod_name: String,
     remote_port: u16,
+    local_port: Option<u16>,
 ) -> Result<kube::PortForwardInfo, String> {
     let cancel = CancellationToken::new();
-    let info = kube::start_port_forward(context, namespace.clone(), pod_name.clone(), remote_port, cancel.clone()).await?;
+    let info = kube::start_port_forward(context, namespace.clone(), pod_name.clone(), remote_port, local_port, cancel.clone()).await?;
 
     state
         .forwards

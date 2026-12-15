@@ -21,13 +21,19 @@ pub(crate) async fn start_port_forward(
     namespace: String,
     pod_name: String,
     remote_port: u16,
+    local_port: Option<u16>,
     cancel: CancellationToken,
 ) -> Result<PortForwardInfo, String> {
-    let _client = make_client(context).await?;
+    let client = make_client(context).await?;
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+    let bind_port = local_port.unwrap_or(0);
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", bind_port))
         .await
-        .map_err(|e| format!("Failed to bind TCP: {e}"))?;
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::AddrInUse => format!("Local port {bind_port} is already in use"),
+            std::io::ErrorKind::PermissionDenied => format!("No permission to bind local port {bind_port}"),
+            _ => format!("Failed to bind local port {bind_port}: {e}"),
+        })?;
     let local_port = listener
         .local_addr()
         .map_err(|e| format!("{e}"))?
@@ -53,11 +59,8 @@ pub(crate) async fn start_port_forward(
                         Ok(v) => v,
                         Err(_) => break,
                     };
-                    let client = match make_client(None).await {
-                        Ok(c) => c,
-                        Err(_) => continue,
-                    };
-                    let api = Api::<Pod>::namespaced(client, &namespace);
+                    // Reuse the client for the selected context (and its proxy).
+                    let api = Api::<Pod>::namespaced(client.clone(), &namespace);
                     let mut pf = match api.portforward(&pod_name, &[remote_port]).await {
                         Ok(p) => p,
                         Err(_) => continue,

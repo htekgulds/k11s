@@ -53,6 +53,7 @@ function Modal({ title, icon, children, onClose }) {
 export function DetailHeader({ obj, type, onGoTab, clusterId, onBack }) {
   const [forwardOpen, setForwardOpen] = useState(false);
   const [forwardPort, setForwardPort] = useState("");
+  const [localPort, setLocalPort] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
@@ -78,18 +79,20 @@ export function DetailHeader({ obj, type, onGoTab, clusterId, onBack }) {
   const handlePortForward = async () => {
     if (!forwardPort) return;
     try {
-      await k8sInvoke("start_port_forward", {
+      const info = await k8sInvoke("start_port_forward", {
         namespace: obj.namespace,
         podName: obj.name,
         remotePort: parseInt(forwardPort, 10),
+        localPort: localPort ? parseInt(localPort, 10) : null,
       }, clusterId);
-      flash({ action: "port-forward", status: "ok", msg: `Forwarding :${forwardPort}` });
-      setForwardOpen(false);
-      setForwardPort("");
+      flash({ action: "port-forward", status: "ok", msg: `localhost:${info?.local_port ?? localPort} → :${forwardPort}` });
+      closeForward();
     } catch (e) {
       flash({ action: "port-forward", status: "err", msg: String(e) });
     }
   };
+
+  const closeForward = () => { setForwardOpen(false); setForwardPort(""); setLocalPort(""); };
 
   const handleDelete = async () => {
     setDeleteOpen(false);
@@ -174,29 +177,44 @@ export function DetailHeader({ obj, type, onGoTab, clusterId, onBack }) {
         <Modal
           title="Port forward"
           icon={<ArrowRightLeft size={17} className="text-primary" />}
-          onClose={() => { setForwardOpen(false); setForwardPort(""); }}
+          onClose={closeForward}
         >
           <p className="mt-0 mb-4 text-fg-2">
             Pod <span className="font-mono text-fg">{obj.name}</span>
             {obj.namespace && <> in <span className="text-fg">{obj.namespace}</span></>}
           </p>
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
-            Remote port
-            <input
-              autoFocus
-              type="number"
-              min="1"
-              max="65535"
-              value={forwardPort}
-              onChange={(e) => setForwardPort(e.target.value)}
-              placeholder="e.g. 8080"
-              onKeyDown={(e) => { if (e.key === "Enter") handlePortForward(); }}
-              className="input w-full"
-            />
-          </label>
-          <p className="mt-2 mb-5 text-[11.5px] text-muted">Local port is chosen automatically (starts at :9999).</p>
+          <div className="flex gap-3">
+            <label className="flex-1 flex flex-col gap-1.5 text-xs font-medium text-muted">
+              Remote port
+              <input
+                autoFocus
+                type="number"
+                min="1"
+                max="65535"
+                value={forwardPort}
+                onChange={(e) => setForwardPort(e.target.value)}
+                placeholder="e.g. 8080"
+                onKeyDown={(e) => { if (e.key === "Enter") handlePortForward(); }}
+                className="input w-full"
+              />
+            </label>
+            <label className="flex-1 flex flex-col gap-1.5 text-xs font-medium text-muted">
+              Local port
+              <input
+                type="number"
+                min="1"
+                max="65535"
+                value={localPort}
+                onChange={(e) => setLocalPort(e.target.value)}
+                placeholder="auto"
+                onKeyDown={(e) => { if (e.key === "Enter") handlePortForward(); }}
+                className="input w-full"
+              />
+            </label>
+          </div>
+          <p className="mt-2 mb-5 text-[11.5px] text-muted">Leave local port empty to pick a free one. Binds to 127.0.0.1.</p>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => { setForwardOpen(false); setForwardPort(""); }} className="btn">Cancel</button>
+            <button type="button" onClick={closeForward} className="btn">Cancel</button>
             <button type="button" onClick={handlePortForward} disabled={!forwardPort} className="btn-primary">Forward</button>
           </div>
         </Modal>
