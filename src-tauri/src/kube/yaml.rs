@@ -130,11 +130,18 @@ pub(crate) async fn get_yaml(
         }
         "hpas" | "HorizontalPodAutoscaler" => {
             let ns = namespace.ok_or("namespace required")?;
-            let obj = Api::<HorizontalPodAutoscaler>::namespaced(client, &ns)
-                .get(&name)
-                .await
-                .map_err(|e| format!("Failed to get HPA: {e}"))?;
-            to_yaml_stripped(&obj, omit_managed_fields)?
+            match Api::<HorizontalPodAutoscaler>::namespaced(client.clone(), &ns).get(&name).await {
+                Ok(obj) => to_yaml_stripped(&obj, omit_managed_fields)?,
+                // Pre-1.23 clusters only serve autoscaling/v1.
+                Err(e) if crate::kube::resources::is_not_found(&e) => {
+                    let obj = Api::<k8s_openapi::api::autoscaling::v1::HorizontalPodAutoscaler>::namespaced(client, &ns)
+                        .get(&name)
+                        .await
+                        .map_err(|e| format!("Failed to get HPA: {e}"))?;
+                    to_yaml_stripped(&obj, omit_managed_fields)?
+                }
+                Err(e) => return Err(format!("Failed to get HPA: {e}")),
+            }
         }
         other => return Err(format!("Unsupported kind: {other}")),
     };

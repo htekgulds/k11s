@@ -201,10 +201,19 @@ async fn run_watcher(
             serde_json::to_value(crate::kube::resources::job_to_info(j)).unwrap_or_default()
         })
         .await,
-        "hpas" => watch_type::<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler, _>(app, context, resource_type, client, cancel, |h| {
-            serde_json::to_value(crate::kube::resources::hpa_to_info(h)).unwrap_or_default()
-        })
-        .await,
+        "hpas" => {
+            if crate::kube::resources::hpa_v2_served(&client).await {
+                watch_type::<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler, _>(app, context, resource_type, client, cancel, |h| {
+                    serde_json::to_value(crate::kube::resources::hpa_to_info(h)).unwrap_or_default()
+                })
+                .await
+            } else {
+                watch_type::<k8s_openapi::api::autoscaling::v1::HorizontalPodAutoscaler, _>(app, context, resource_type, client, cancel, |h| {
+                    serde_json::to_value(crate::kube::resources::hpa_v1_to_info(h)).unwrap_or_default()
+                })
+                .await
+            }
+        }
         other => {
             eprintln!("unknown resource type for watcher: {other}");
         }

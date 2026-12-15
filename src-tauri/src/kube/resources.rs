@@ -610,13 +610,53 @@ pub(crate) fn hpa_to_info(hpa: k8s_openapi::api::autoscaling::v2::HorizontalPodA
     }
 }
 
+/// autoscaling/v1 fallback for clusters older than 1.23 (no autoscaling/v2).
+/// v1 only knows a CPU utilization target.
+pub(crate) fn hpa_v1_to_info(hpa: k8s_openapi::api::autoscaling::v1::HorizontalPodAutoscaler) -> HpaInfo {
+    let spec = hpa.spec.as_ref();
+    HpaInfo {
+        name: hpa.metadata.name.clone().unwrap_or_default(),
+        namespace: hpa.metadata.namespace.clone().unwrap_or_default(),
+        min: spec.and_then(|s| s.min_replicas).unwrap_or(1),
+        max: spec.map(|s| s.max_replicas).unwrap_or(1),
+        replicas: hpa.status.as_ref().map(|s| s.current_replicas).unwrap_or(0),
+        target: spec
+            .and_then(|s| s.target_cpu_utilization_percentage)
+            .map(|v| format!("cpu:{v}%"))
+            .unwrap_or_default(),
+        age: fmt_age(&hpa.metadata.creation_timestamp),
+    }
+}
+
+pub(crate) fn is_not_found(e: &kube::Error) -> bool {
+    matches!(e, kube::Error::Api(ae) if ae.code == 404)
+}
+
+/// Whether the cluster serves autoscaling/v2 (k8s >= 1.23).
+pub(crate) async fn hpa_v2_served(client: &kube::Client) -> bool {
+    let api = Api::<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler>::all(client.clone());
+    match api.list(&ListParams::default().limit(1)).await {
+        Err(e) => !is_not_found(&e),
+        Ok(_) => true,
+    }
+}
+
 pub(crate) async fn list_hpas(context: Option<String>) -> Result<Vec<HpaInfo>, String> {
     let client = make_client(context).await?;
-    let hpas = Api::<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler>::all(client)
+    let v2 = Api::<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler>::all(client.clone())
         .list(&ListParams::default())
-        .await
-        .map_err(|e| format!("Failed to list HPAs: {e}"))?;
-    Ok(hpas.items.into_iter().map(hpa_to_info).collect())
+        .await;
+    match v2 {
+        Ok(list) => Ok(list.items.into_iter().map(hpa_to_info).collect()),
+        Err(e) if is_not_found(&e) => {
+            let v1 = Api::<k8s_openapi::api::autoscaling::v1::HorizontalPodAutoscaler>::all(client)
+                .list(&ListParams::default())
+                .await
+                .map_err(|e| format!("Failed to list HPAs: {e}"))?;
+            Ok(v1.items.into_iter().map(hpa_v1_to_info).collect())
+        }
+        Err(e) => Err(format!("Failed to list HPAs: {e}")),
+    }
 }
 
 // ── PersistentVolume ────────────────────────────────────────────────────────
