@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Hexagon, ChevronRight, Box } from "lucide-react";
+import { ChevronRight, Box } from "lucide-react";
 import { COMMON_RESOURCES, NAV_GROUPS, DASHBOARD_ICON } from "../../constants";
 import { cn } from "../../utils/cn";
 import { Kbd } from "../../components/ui/Kbd";
@@ -56,11 +56,11 @@ export function Sidebar({
 
   return (
     <aside className="w-[232px] h-full flex flex-col flex-shrink-0 bg-surface border-r border-line">
-      <div className="h-14 flex items-center gap-2.5 px-[18px] flex-shrink-0">
-        <span className="w-[26px] h-[26px] rounded-lg bg-primary text-white grid place-items-center">
-          <Hexagon size={15} strokeWidth={2.4} />
+      <div className="h-14 flex items-center px-[18px] flex-shrink-0">
+        <span className="relative font-mono font-extrabold text-[17px] leading-none text-fg">
+          <span className="text-primary">›</span>k11s
+          <span className="absolute left-0 -bottom-[5px] w-[13px] h-[3px] rounded-full bg-success" />
         </span>
-        <span className="font-bold text-[15px] tracking-tight">k11s</span>
       </div>
 
       <ClusterDropdown
