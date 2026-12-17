@@ -101,11 +101,6 @@ export const DEFAULT_COLUMNS = ["name", "namespace", "age"];
 
 // ── Default nav state ─────────────────────────────────────────────────────
 
-export const defaultNavState = () => ({
-  tabs: [],
-  activeTab: null,
-  activeResource: "dashboard",
-});
 
 // ── Column helpers ────────────────────────────────────────────────────────
 

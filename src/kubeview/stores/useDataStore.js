@@ -5,7 +5,6 @@ import { COMMON_RESOURCES } from "../constants";
 export function useDataStore() {
   const [clusterData, setClusterData] = useState({});
   const [clusterLoading, setClusterLoading] = useState({});
-  const [tabFilters, setTabFilters] = useState({});
   const [discoveredResources, setDiscoveredResources] = useState([]);
   const discCacheRef = useRef({});
 
@@ -53,23 +52,11 @@ export function useDataStore() {
     }
   }, []);
 
-  const getTF = useCallback((cid) => {
-    return tabFilters[cid] || { filter: "", namespace: "All" };
-  }, [tabFilters]);
-
-  const setTF = useCallback((cid, patch) => {
-    setTabFilters((prev) => {
-      const current = prev[cid] || { filter: "", namespace: "All" };
-      return { ...prev, [cid]: { ...current, ...patch } };
-    });
-  }, []);
-
   return {
     clusterData, setClusterData,
     clusterLoading, setClusterLoading,
-    tabFilters, setTabFilters,
     discoveredResources, setDiscoveredResources,
     discCacheRef, resourceLookup,
-    fetchResource, getTF, setTF,
+    fetchResource,
   };
 }

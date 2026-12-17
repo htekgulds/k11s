@@ -69,7 +69,10 @@ export function ShellTab({ obj, clusterId }) {
       if (sessionRef.current) execPodResize(sessionRef.current, cols, rows).catch(() => {});
     });
 
+    const host = hostRef.current;
     const ro = new ResizeObserver(() => {
+      // Hidden (background workspace tab): keep the last size instead of shrinking to 0.
+      if (!host.clientWidth || !host.clientHeight) return;
       try { fit.fit(); } catch { /* host not visible */ }
     });
     ro.observe(hostRef.current);

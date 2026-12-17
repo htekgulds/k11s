@@ -6,7 +6,7 @@ import MiniSearch from "minisearch";
 import { cn } from "./utils/cn";
 import { loadSession, saveSession } from "./utils/session";
 import { COMMON_RESOURCES, resourceMeta } from "./constants";
-import { assignClusterColors, detailTabId, getClusterColor } from "./utils/clusterColors";
+import { assignClusterColors } from "./utils/clusterColors";
 import {
   listClusters, getDefaultContext, getKubeconfigPaths,
   addKubeconfig, addKubeconfigByPath,
@@ -17,7 +17,7 @@ import {
 
 import { useClustersStore } from "./stores";
 import { useDataStore } from "./stores";
-import { useNavigationStore } from "./stores";
+import { useNavigationStore, useWorkspaces, makeWorkspace } from "./stores";
 import { useClusterHealth, useWatchers, useTheme } from "./hooks";
 import { useToasts, ToastContainer } from "./components/ui/Toast";
 
@@ -27,6 +27,7 @@ import { ProxyModal } from "./features/layout/ProxyModal";
 import { TopBar } from "./features/layout/TopBar";
 import { Sidebar } from "./features/layout/Sidebar";
 import { StatusBar } from "./features/layout/StatusBar";
+import { WorkspaceTabs } from "./features/layout/WorkspaceTabs";
 import { DetailView } from "./features/detail-view/DetailView";
 import { ResourceListTab } from "./features/resource-list/ResourceListTab";
 import { Dashboard } from "./features/dashboard/Dashboard";
@@ -37,13 +38,19 @@ import { YamlPreviewModal } from "./features/yaml-drop/YamlPreviewModal";
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
-function resolveDetailObject(tab, data) {
-  if (!tab || tab.type !== "detail") return null;
-  const items = data[tab.resourceType] || [];
-  if (tab.resourceType === "nodes")
-    return items.find((r) => r.name === tab.name) || null;
-  return items.find((r) => r.name === tab.name && r.namespace === tab.namespace) || null;
+function resolveDetailObject(detail, data) {
+  if (!detail) return null;
+  const items = data[detail.resourceType] || [];
+  if (detail.resourceType === "nodes")
+    return items.find((r) => r.name === detail.name) || null;
+  return items.find((r) => r.name === detail.name && r.namespace === detail.namespace) || null;
 }
+
+// Types kept fresh by backend watchers (src-tauri/src/lib.rs start_watchers).
+const WATCHED = new Set([
+  "pods", "nodes", "deployments", "statefulsets", "services", "ingresses", "configmaps",
+  "secrets", "pvcs", "daemonsets", "cronjobs", "jobs", "hpas",
+]);
 
 // ── Main component ────────────────────────────────────────────────────────
 
@@ -52,21 +59,25 @@ export default function KubeClient() {
     clusters, setClusters, clustersError, setClustersError,
     activeClusterId, setActiveClusterId,
     kubeconfigPaths, setKubeconfigPaths,
-    switchCluster,
   } = useClustersStore();
 
   const {
     clusterData, setClusterData, clusterLoading, setClusterLoading,
     discoveredResources, setDiscoveredResources,
     discCacheRef, resourceLookup, fetchResource,
-    getTF, setTF, tabFilters,
   } = useDataStore();
 
   const {
-    nav, setNav, setTabs, setActiveTab,
     cmdOpen, setCmdOpen, cmdQuery, setCmdQuery,
     shortcutsOpen, setShortcutsOpen,
   } = useNavigationStore();
+
+  const {
+    workspaces, activeWs, update: updateWs, updateActive, open: openWs,
+    close: closeWs, activate: activateWs, activateIndex, cycle: cycleWs, move: moveWs, reset: resetWs,
+  } = useWorkspaces();
+  const activeWsRef = useRef(activeWs);
+  activeWsRef.current = activeWs;
 
   const { connected } = useClusterHealth(activeClusterId);
   const { theme, toggle: toggleTheme } = useTheme();
@@ -137,104 +148,103 @@ export default function KubeClient() {
 
   // ── Derived data ─────────────────────────────────────────────────────────
 
+  // The active tab decides which cluster is live (watchers, health, sidebar counts).
+  useEffect(() => {
+    if (activeWs && activeWs.clusterId !== activeClusterId) setActiveClusterId(activeWs.clusterId);
+  }, [activeWs?.clusterId]);
+
   const data = clusterData[activeClusterId] || {};
   const loading = clusterLoading[activeClusterId] || {};
-
-  const activeDetailTab = nav.tabs.find((t) => t.id === nav.activeTab && t.type === "detail");
-  const tabClusterId = activeDetailTab?.clusterId || activeClusterId;
-  const tabData = clusterData[tabClusterId] || {};
-  const detailObj = resolveDetailObject(activeDetailTab, tabData);
   const activeCluster = clusters.find((c) => c.id === activeClusterId);
+  const activeDetailObj = activeWs ? resolveDetailObject(activeWs.detail, clusterData[activeWs.clusterId] || {}) : null;
+  const inDetailView = !!activeDetailObj;
 
-  const inDetailView = !!(activeDetailTab && detailObj);
-
-  // ── Navigation callbacks ─────────────────────────────────────────────────
-
-  const openResourceView = useCallback(
-    (resType, cid) => {
-      const clusterId = cid || activeClusterId;
-      if (!clusterId) return;
-      if (clusterId !== activeClusterId) setActiveClusterId(clusterId);
-      fetchResource(resType, clusterId, resourceLookup);
-      setNav((n) => ({ ...n, activeResource: resType, activeTab: null }));
-    },
-    [activeClusterId, fetchResource, resourceLookup, setNav, setActiveClusterId],
-  );
-
-  const addTab = useCallback(
-    (resourceType, obj, clusterId) => {
-      const cid = clusterId || activeClusterId;
-      if (!cid) return null;
-      const ns = obj.namespace || "";
-      const id = detailTabId(cid, resourceType, ns, obj.name);
-      const lbl = obj.name.length > 16 ? `${obj.name.slice(0, 14)}…` : obj.name;
-      const color = getClusterColor(clusters, cid);
-      setTabs((prev) => {
-        if (prev.find((t) => t.id === id)) return prev;
-        return [...prev, {
-          id, type: "detail", clusterId: cid, color,
-          resourceType, name: obj.name, namespace: ns, label: lbl,
-        }];
-      });
-      return id;
-    },
-    [activeClusterId, clusters, setTabs],
-  );
-
-  const openDetail = useCallback(
-    (resType, obj, clusterId) => {
-      const id = addTab(resType, obj, clusterId);
-      if (id) setActiveTab(id);
-    },
-    [addTab, setActiveTab],
-  );
-
-  const closeTab = useCallback(
-    (id, e) => {
-      if (e) e.stopPropagation();
-      setTabs((prev) => prev.filter((t) => t.id !== id));
-      setActiveTab((prev) => (prev === id ? null : prev));
-    },
-    [setTabs, setActiveTab],
-  );
-
-  // ── Session restore / persist ───────────────────────────────────────────
+  // ── Session (open tabs + last namespace per cluster) ────────────────────
 
   const sessionRef = useRef(null);
   if (sessionRef.current === null) sessionRef.current = loadSession();
-  // Restored menu item that still needs a fetch (non-watched or discovered types).
-  const pendingFetchRef = useRef(null);
+  const nsByClusterRef = useRef(sessionRef.current.nsByCluster);
+  const nsFor = (cid) => nsByClusterRef.current[cid] || "All";
+
+  const restoreWorkspaces = useCallback((colored) => {
+    const { workspaces: saved, active } = sessionRef.current;
+    const valid = saved.filter((w) => colored.some((c) => c.id === w.clusterId));
+    if (!valid.length) return false;
+    resetWs(valid.map((w) => makeWorkspace(w)), Math.max(0, valid.indexOf(saved[active])));
+    return true;
+  }, [resetWs]);
+
+  const startFresh = useCallback((cid) => {
+    if (cid) resetWs([makeWorkspace({ clusterId: cid, namespace: nsFor(cid) })]);
+  }, [resetWs]);
 
   useEffect(() => {
-    const { resource, namespaces } = sessionRef.current;
-    for (const [cid, ns] of Object.entries(namespaces)) {
-      if (ns && ns !== "All") setTF(cid, { namespace: ns });
-    }
-    if (resource && resource !== "dashboard") {
-      setNav((n) => ({ ...n, activeResource: resource }));
-      pendingFetchRef.current = resource;
-    }
-  }, [setTF, setNav]);
+    if (!workspaces.length) return; // don't clobber the saved session before clusters load
+    saveSession({
+      workspaces,
+      active: Math.max(0, workspaces.findIndex((w) => w.id === activeWs?.id)),
+      nsByCluster: nsByClusterRef.current,
+    });
+  }, [workspaces, activeWs]);
 
+  // Non-watched types (helm, pv-usage, discovered CRDs) need an explicit fetch
+  // when a tab shows them for the first time (restored session, new tab, …).
+  const requestedRef = useRef(new Set());
   useEffect(() => {
-    const rt = pendingFetchRef.current;
-    if (!rt || !activeClusterId) return;
+    if (!activeWs || activeWs.clusterId !== activeClusterId) return;
+    const rt = activeWs.detail?.resourceType || activeWs.resource;
+    if (!rt || rt === "dashboard" || WATCHED.has(rt)) return;
+    const key = `${activeClusterId}:${rt}`;
+    if (requestedRef.current.has(key) || clusterData[activeClusterId]?.[rt] !== undefined) return;
     const isCommon = COMMON_RESOURCES.some((r) => r.key === rt);
     if (!isCommon && !resourceLookup[rt]) return; // wait for discovery
-    pendingFetchRef.current = null;
+    requestedRef.current.add(key);
     fetchResource(rt, activeClusterId, resourceLookup);
-  }, [activeClusterId, resourceLookup, fetchResource]);
+  }, [activeWs, activeClusterId, resourceLookup, clusterData, fetchResource]);
 
-  useEffect(() => {
-    if (!activeClusterId) return; // don't clobber the saved session before clusters load
-    const namespaces = { ...sessionRef.current.namespaces };
-    for (const [cid, tf] of Object.entries(tabFilters)) {
-      if (tf?.namespace) namespaces[cid] = tf.namespace;
+  // ── Navigation callbacks ─────────────────────────────────────────────────
+
+  const openResourceView = useCallback((resType, opts = {}) => {
+    const ws = activeWsRef.current;
+    if (!ws) return;
+    fetchResource(resType, ws.clusterId, resourceLookup);
+    if (opts.newTab) openWs(makeWorkspace({ clusterId: ws.clusterId, resource: resType, namespace: ws.namespace }));
+    else updateActive({ resource: resType, detail: null, filter: "" });
+  }, [fetchResource, resourceLookup, openWs, updateActive]);
+
+  const openDetail = useCallback((resType, obj, clusterId, opts = {}) => {
+    const ws = activeWsRef.current;
+    if (!ws) return;
+    const cid = clusterId || ws.clusterId;
+    const detail = { resourceType: resType, name: obj.name, namespace: obj.namespace || "" };
+    if (opts.newTab) {
+      openWs(makeWorkspace({
+        clusterId: cid, resource: resType, detail,
+        namespace: cid === ws.clusterId ? ws.namespace : nsFor(cid),
+      }));
+    } else {
+      updateActive((w) => ({
+        resource: resType, detail,
+        ...(cid !== w.clusterId ? { clusterId: cid, namespace: nsFor(cid), filter: "" } : {}),
+      }));
     }
-    const session = { cluster: activeClusterId, resource: nav.activeResource, namespaces };
-    sessionRef.current = session;
-    saveSession(session);
-  }, [activeClusterId, nav.activeResource, tabFilters]);
+  }, [openWs, updateActive]);
+
+  const switchCluster = useCallback((cid) => {
+    updateActive((w) => (w.clusterId === cid ? {} : { clusterId: cid, detail: null, namespace: nsFor(cid), filter: "" }));
+  }, [updateActive]);
+
+  const setNamespace = useCallback((ns) => {
+    const ws = activeWsRef.current;
+    if (!ws) return;
+    nsByClusterRef.current = { ...nsByClusterRef.current, [ws.clusterId]: ns };
+    updateActive({ namespace: ns });
+  }, [updateActive]);
+
+  const newTab = useCallback(() => {
+    const ws = activeWsRef.current;
+    if (ws) openWs(makeWorkspace({ clusterId: ws.clusterId, resource: ws.resource, namespace: ws.namespace }));
+  }, [openWs]);
 
   // ── Initial load ─────────────────────────────────────────────────────────
 
@@ -247,32 +257,14 @@ export default function KubeClient() {
         const colored = assignClusterColors(list);
         setClusters(colored);
         setClustersError(null);
-        const saved = sessionRef.current.cluster;
-        if (saved && colored.find((c) => c.id === saved)) {
-          setActiveClusterId(saved);
-          return;
-        }
+        if (restoreWorkspaces(colored)) return;
         getDefaultContext()
-          .then((ctx) => {
-            if (ctx && colored.find((c) => c.id === ctx)) setActiveClusterId(ctx);
-            else if (colored[0]?.id) setActiveClusterId(colored[0].id);
-          })
-          .catch(() => { if (colored[0]?.id) setActiveClusterId(colored[0].id); });
+          .then((ctx) => startFresh(colored.find((c) => c.id === ctx) ? ctx : colored[0]?.id))
+          .catch(() => startFresh(colored[0]?.id));
       })
       .catch((err) => setClustersError(String(err)));
     getKubeconfigPaths().then(setKubeconfigPaths).catch(() => {});
   }, []);
-
-  // ── Stale tab cleanup ───────────────────────────────────────────────────
-
-  useEffect(() => {
-    const staleTab = nav.tabs.find((t) => {
-      if (t.type !== "detail") return false;
-      const td = clusterData[t.clusterId] || {};
-      return !resolveDetailObject(t, td);
-    });
-    if (staleTab) closeTab(staleTab.id, null);
-  }, [clusterData, nav.tabs, closeTab]);
 
   // ── Cluster mutation callbacks ──────────────────────────────────────────
 
@@ -282,9 +274,9 @@ export default function KubeClient() {
     const colored = assignClusterColors(updated);
     setClusters(colored);
     setClustersError(null);
-    setActiveClusterId((prev) => prev || colored[0]?.id || null);
+    if (!activeWsRef.current) startFresh(colored[0]?.id);
     getKubeconfigPaths().then(setKubeconfigPaths).catch(() => {});
-  }, []);
+  }, [startFresh]);
 
   const handleAddKubeconfigByPath = useCallback(async (path) => {
     try {
@@ -293,7 +285,7 @@ export default function KubeClient() {
       const colored = assignClusterColors(updated);
       setClusters(colored);
       setClustersError(null);
-      setActiveClusterId((prev) => prev || colored[0]?.id || null);
+      if (!activeWsRef.current) startFresh(colored[0]?.id);
       getKubeconfigPaths().then((paths) => {
         setKubeconfigPaths(paths);
         addToast(`Kubeconfig added: ${path}`, "success");
@@ -302,7 +294,7 @@ export default function KubeClient() {
       console.error("Failed to add kubeconfig by path:", e);
       addToast(`Failed to add kubeconfig: ${e}`, "error");
     }
-  }, [addToast]);
+  }, [addToast, startFresh]);
 
   // ── Proxy settings ──────────────────────────────────────────────────────
 
@@ -333,8 +325,11 @@ export default function KubeClient() {
       .map((c) => ({ label: `Switch to ${c.label}`, fn: () => switchCluster(c.id) })),
     ...COMMON_RESOURCES.map((r) => ({ label: `Open ${r.label}`, fn: () => openResourceView(r.key) })),
     { label: "Refresh all", fn: () => COMMON_RESOURCES.forEach((rt) => fetchResource(rt.key)) },
-    { label: "Close all tabs", fn: () => { setTabs(() => []); setActiveTab(null); } },
-  ], [clusters, activeClusterId, switchCluster, openResourceView, fetchResource, setTabs, setActiveTab]);
+    { label: "New tab", fn: newTab },
+    ...(workspaces.length > 1
+      ? [{ label: "Close other tabs", fn: () => activeWs && resetWs([activeWs]) }]
+      : []),
+  ], [clusters, activeClusterId, switchCluster, openResourceView, fetchResource, newTab, workspaces.length, activeWs, resetWs]);
 
   // ── MiniSearch index (incremental updates via ref) ────────────────────
 
@@ -500,8 +495,8 @@ export default function KubeClient() {
   // Esc (outside inputs/terminal) leaves the detail page
   useHotkeys("escape", () => {
     if (cmdOpen || shortcutsOpen) return;
-    if (nav.activeTab) setActiveTab(null);
-  }, [cmdOpen, shortcutsOpen, nav.activeTab, setActiveTab]);
+    if (activeWsRef.current?.detail) updateActive({ detail: null });
+  }, [cmdOpen, shortcutsOpen, updateActive]);
   useHotkeys("mod+k", () => setCmdOpen(true), { preventDefault: true, enableOnFormTags: true });
   useHotkeys(":", () => setCmdOpen(true), { useKey: true, preventDefault: true });
   useHotkeys(
@@ -516,14 +511,22 @@ export default function KubeClient() {
   // "?" is a produced character (Shift+/ on most layouts) → match by key, not code
   useHotkeys("?", () => setShortcutsOpen((v) => !v), { useKey: true, preventDefault: true });
   useHotkeys("mod+slash", () => setShortcutsOpen((v) => !v), { preventDefault: true, enableOnFormTags: true });
-  useHotkeys("mod+w", (e) => { if (nav.activeTab) closeTab(nav.activeTab, e); },
-    { preventDefault: true }, [nav.activeTab, closeTab]);
+  // Tabs
+  useHotkeys("mod+t", newTab, { preventDefault: true, enableOnFormTags: true }, [newTab]);
+  useHotkeys("mod+w", () => { if (activeWsRef.current) closeWs(activeWsRef.current.id); },
+    { preventDefault: true, enableOnFormTags: true }, [closeWs]);
+  useHotkeys("ctrl+tab, ctrl+pagedown", () => cycleWs(1), { preventDefault: true, enableOnFormTags: true }, [cycleWs]);
+  useHotkeys("ctrl+shift+tab, ctrl+pageup", () => cycleWs(-1), { preventDefault: true, enableOnFormTags: true }, [cycleWs]);
+  useHotkeys("alt+1, alt+2, alt+3, alt+4, alt+5, alt+6, alt+7, alt+8, alt+9", (e) => {
+    const n = Number(e.code.replace("Digit", ""));
+    if (n) activateIndex(n === 9 ? workspaces.length - 1 : n - 1);
+  }, { preventDefault: true, enableOnFormTags: true }, [activateIndex, workspaces.length]);
 
   useEffect(() => { if (cmdOpen) cmdRef.current?.focus(); }, [cmdOpen]);
 
   // ── Empty state ─────────────────────────────────────────────────────────
 
-  if (!activeClusterId || !clusters.length) {
+  if (!activeClusterId || !clusters.length || !activeWs) {
     const msg = clustersError || "No kubeconfig contexts found. Add a kubeconfig file or folder to get started.";
     return (
       <div className="flex flex-col items-center justify-center h-[100vh] gap-4 bg-bg text-fg-2">
@@ -537,110 +540,74 @@ export default function KubeClient() {
 
   // ── Main content area ────────────────────────────────────────────────────
 
-  const renderMain = () => {
-    if (activeDetailTab && detailObj) {
+  const renderWorkspace = (ws, active) => {
+    const cid = ws.clusterId;
+    const wsData = clusterData[cid] || {};
+    const wsLoading = clusterLoading[cid] || {};
+    const detailObj = resolveDetailObject(ws.detail, wsData);
+
+    if (detailObj) {
+      const d = ws.detail;
       return (
         <DetailView
-          key={`${activeDetailTab.id}-${tabClusterId}`}
+          key={`${cid}:${d.resourceType}:${d.namespace}/${d.name}`}
           obj={detailObj}
-          type={activeDetailTab.resourceType}
-          allData={tabData}
-          clusterId={tabClusterId}
-          onNavigate={(rt, obj) => openDetail(rt, obj, tabClusterId)}
-          onBack={() => setActiveTab(null)}
-        />
-      );
-    }
-
-    if (activeDetailTab && !detailObj) {
-      const rt = activeDetailTab.resourceType;
-      const cid = activeDetailTab.clusterId;
-      const missingData = clusterData[cid] || {};
-      const missingLoading = clusterLoading[cid] || {};
-      const tf = getTF(cid);
-      return (
-        <ResourceListTab
-          key={`${activeDetailTab.id}-missing`}
-          type={rt}
-          data={missingData[rt] || []}
-          loading={missingLoading[rt]}
-          onSelect={(row) => openDetail(rt, row, cid)}
-          filter={tf.filter}
-          setFilter={(v) => setTF(cid, { filter: v })}
-          namespace={tf.namespace}
-          onRefresh={() => fetchResource(rt, cid, resourceLookup)}
+          type={d.resourceType}
+          allData={wsData}
           clusterId={cid}
+          active={active}
+          onNavigate={(rt, obj) => openDetail(rt, obj, cid)}
+          onBack={() => updateWs(ws.id, { detail: null })}
         />
       );
     }
 
-    if (nav.activeResource === "dashboard") {
+    // Detail object not (yet) loaded → show its list until it appears.
+    const rt = ws.detail?.resourceType || ws.resource;
+
+    if (rt === "dashboard") {
       return (
         <Dashboard
-          clusterId={activeClusterId}
-          onRefreshResource={(rt) => fetchResource(rt, activeClusterId, resourceLookup)}
+          clusterId={cid}
+          onRefreshResource={(r) => fetchResource(r, cid, resourceLookup)}
           onOpenResource={openResourceView}
         />
       );
     }
-
-    if (nav.activeResource === "helm") {
-      const tf = getTF(activeClusterId);
-      return (
-        <HelmReleasesTab
-          key="helm"
-          data={data.helm || []}
-          loading={loading.helm}
-          filter={tf.filter}
-        />
-      );
+    if (rt === "helm") {
+      return <HelmReleasesTab key="helm" data={wsData.helm || []} loading={wsLoading.helm} filter={ws.filter} />;
     }
-
-    if (nav.activeResource === "pv-usage") {
-      const tf = getTF(activeClusterId);
-      return (
-        <PvUsageTab
-          key="pv-usage"
-          data={data["pv-usage"] || []}
-          loading={loading["pv-usage"]}
-          filter={tf.filter}
-        />
-      );
+    if (rt === "pv-usage") {
+      return <PvUsageTab key="pv-usage" data={wsData["pv-usage"] || []} loading={wsLoading["pv-usage"]} filter={ws.filter} />;
     }
-
-    if (nav.activeResource) {
-      const rt = nav.activeResource;
-      const tf = getTF(activeClusterId);
-      return (
-        <ResourceListTab
-          key={rt}
-          type={rt}
-          data={data[rt] || []}
-          loading={loading[rt]}
-          onSelect={(row) => openDetail(rt, row, activeClusterId)}
-          filter={tf.filter}
-          setFilter={(v) => setTF(activeClusterId, { filter: v })}
-          namespace={tf.namespace}
-          onRefresh={() => fetchResource(rt, activeClusterId, resourceLookup)}
-          clusterId={activeClusterId}
-        />
-      );
-    }
-
-    return null;
+    return (
+      <ResourceListTab
+        key={rt}
+        type={rt}
+        data={wsData[rt] || []}
+        loading={wsLoading[rt]}
+        onSelect={(row, o) => openDetail(rt, row, cid, o)}
+        filter={ws.filter}
+        setFilter={(v) => updateWs(ws.id, { filter: v })}
+        namespace={ws.namespace}
+        onRefresh={() => fetchResource(rt, cid, resourceLookup)}
+        clusterId={cid}
+        active={active}
+      />
+    );
   };
 
   // ── Layout ───────────────────────────────────────────────────────────────
 
-  const currentResource = inDetailView ? activeDetailTab.resourceType : nav.activeResource;
+  const currentResource = activeWs.detail?.resourceType || activeWs.resource;
   const meta = resourceMeta(currentResource || "dashboard");
   const crumbs = [
     ...(meta.groupLabel ? [{ label: meta.groupLabel }] : []),
     {
       label: meta.label,
-      onClick: inDetailView ? () => { setActiveTab(null); openResourceView(currentResource); } : undefined,
+      onClick: inDetailView ? () => updateActive({ detail: null }) : undefined,
     },
-    ...(inDetailView ? [{ label: detailObj.name }] : []),
+    ...(inDetailView ? [{ label: activeDetailObj.name }] : []),
   ];
 
   const hints = inDetailView
@@ -650,10 +617,11 @@ export default function KubeClient() {
         { keys: ["Ctrl", "K"], label: "search" },
         { keys: ["?"], label: "all shortcuts" },
       ]
-    : nav.activeResource && nav.activeResource !== "dashboard"
+    : currentResource !== "dashboard"
     ? [
         { keys: ["↑", "↓"], label: "select" },
         { keys: ["↵"], label: "open" },
+        { keys: ["Ctrl", "↵"], label: "new tab" },
         { keys: ["/"], label: "filter" },
         { keys: ["Ctrl", "K"], label: "search" },
         { keys: ["?"], label: "all shortcuts" },
@@ -714,8 +682,8 @@ export default function KubeClient() {
         <TopBar
           crumbs={crumbs}
           onOpenPalette={() => setCmdOpen(true)}
-          activeNamespace={getTF(activeClusterId).namespace || "All"}
-          onNamespaceChange={(ns) => setTF(activeClusterId, { namespace: ns })}
+          activeNamespace={activeWs.namespace || "All"}
+          onNamespaceChange={setNamespace}
           data={data}
           onRefresh={currentResource && currentResource !== "dashboard"
             ? () => fetchResource(currentResource, activeClusterId, resourceLookup)
@@ -723,7 +691,28 @@ export default function KubeClient() {
           theme={theme}
           onToggleTheme={toggleTheme}
         />
-        <main className="flex-1 min-h-0 flex flex-col overflow-hidden">{renderMain()}</main>
+        {workspaces.length > 1 && (
+          <WorkspaceTabs
+            workspaces={workspaces}
+            activeId={activeWs.id}
+            clusters={clusters}
+            onActivate={activateWs}
+            onClose={closeWs}
+            onNew={newTab}
+            onMove={moveWs}
+          />
+        )}
+        {/* Every tab stays mounted so background logs/shells keep running. */}
+        <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          {workspaces.map((ws) => {
+            const active = ws.id === activeWs.id;
+            return (
+              <div key={ws.id} className={cn("flex-1 min-h-0 flex-col overflow-hidden", active ? "flex" : "hidden")}>
+                {renderWorkspace(ws, active)}
+              </div>
+            );
+          })}
+        </main>
         <StatusBar
           activeCluster={activeCluster}
           connected={connected}

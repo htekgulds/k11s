@@ -113,6 +113,7 @@ export function ResourceListTab({
   namespace,
   onRefresh,
   clusterId,
+  active = true,
 }) {
   const storageKeys = getStorageKeys(type);
   const allCols = useMemo(() => getColumns(type).map((c) => c.id || c), [type]);
@@ -241,10 +242,14 @@ export function ResourceListTab({
   const rows = table.getRowModel().rows;
 
   // ── Keyboard: / filter, ↑↓ select, ↵ open ──────────────────────────────
-  useHotkeys("/", () => filterRef.current?.focus(), { useKey: true, preventDefault: true }, []);
-  useHotkeys("down", () => setCursor((c) => Math.min(c + 1, rows.length - 1)), { preventDefault: true }, [rows.length]);
-  useHotkeys("up", () => setCursor((c) => Math.max(c - 1, 0)), { preventDefault: true }, []);
-  useHotkeys("enter", () => { if (rows[cursor]) onSelect(rows[cursor].original); }, [rows, cursor, onSelect]);
+  const hk = { enabled: active };
+  useHotkeys("/", () => filterRef.current?.focus(), { ...hk, useKey: true, preventDefault: true }, [active]);
+  useHotkeys("down", () => setCursor((c) => Math.min(c + 1, rows.length - 1)), { ...hk, preventDefault: true }, [rows.length, active]);
+  useHotkeys("up", () => setCursor((c) => Math.max(c - 1, 0)), { ...hk, preventDefault: true }, [active]);
+  useHotkeys("enter", () => { if (rows[cursor]) onSelect(rows[cursor].original); }, hk, [rows, cursor, onSelect, active]);
+  // Ctrl/Cmd+Enter → open in a new tab
+  useHotkeys("mod+enter", () => { if (rows[cursor]) onSelect(rows[cursor].original, { newTab: true }); },
+    { ...hk, preventDefault: true }, [rows, cursor, onSelect, active]);
 
   useEffect(() => { setCursor(-1); }, [filter, namespace, statusFilter, type]);
   useEffect(() => {
@@ -392,7 +397,8 @@ export function ResourceListTab({
                 rows.map((row, i) => (
                   <tr
                     key={row.id}
-                    onClick={() => onSelect(row.original)}
+                    onClick={(e) => onSelect(row.original, { newTab: e.ctrlKey || e.metaKey })}
+                    onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onSelect(row.original, { newTab: true }); } }}
                     onMouseMove={() => cursor !== i && cursor !== -1 && setCursor(i)}
                     onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, row: row.original }); }}
                     className={cn(

@@ -16,6 +16,7 @@ const SECTIONS = [
     items: [
       { keys: "↑ ↓", desc: "Select row" },
       { keys: "↵", desc: "Open selected" },
+      { keys: "Ctrl ↵", desc: "Open selected in new tab" },
       { keys: "/", desc: "Filter" },
     ],
   },
@@ -23,7 +24,17 @@ const SECTIONS = [
     title: "Detail page",
     items: [
       { keys: "1 … 9", desc: "Switch tab" },
-      { keys: "Ctrl W", desc: "Close detail page" },
+      { keys: "Esc", desc: "Back to list" },
+    ],
+  },
+  {
+    title: "Tabs",
+    items: [
+      { keys: "Ctrl T", desc: "New tab" },
+      { keys: "Ctrl W", desc: "Close tab" },
+      { keys: "Ctrl Tab", desc: "Next tab (Ctrl Shift Tab: previous)" },
+      { keys: "Alt 1 … 9", desc: "Go to tab" },
+      { keys: "Ctrl click", desc: "Open menu item / row in new tab" },
     ],
   },
   {

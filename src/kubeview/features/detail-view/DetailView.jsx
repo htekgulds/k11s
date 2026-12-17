@@ -6,7 +6,7 @@ import { DetailTabs } from "./DetailTabs";
 import { getAvailableTabs, getTabComponent, getTabProps } from "./detailTabs";
 
 // Full-page resource detail: header, underline tabs, tab content in a card.
-export function DetailView({ obj, type, allData, clusterId, onNavigate, onBack }) {
+export function DetailView({ obj, type, allData, clusterId, onNavigate, onBack, active = true }) {
   const [subTab, setSubTab] = useState("info");
 
   const graph = useMemo(() => buildGraph(obj, type, allData), [obj, type, allData]);
@@ -24,7 +24,7 @@ export function DetailView({ obj, type, allData, clusterId, onNavigate, onBack }
   useHotkeys("1,2,3,4,5,6,7,8,9", (e) => {
     const t = availableTabs[Number(e.key) - 1];
     if (t) setSubTab(t);
-  }, [availableTabs]);
+  }, { enabled: active }, [availableTabs, active]);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3.5 px-6 pt-5 pb-5 overflow-hidden">
