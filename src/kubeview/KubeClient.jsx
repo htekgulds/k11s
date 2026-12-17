@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Plus } from "lucide-react";
 import MiniSearch from "minisearch";
 import { cn } from "./utils/cn";
+import { loadSession, saveSession } from "./utils/session";
 import { COMMON_RESOURCES, resourceMeta } from "./constants";
 import { assignClusterColors, detailTabId, getClusterColor } from "./utils/clusterColors";
 import {
@@ -58,7 +59,7 @@ export default function KubeClient() {
     clusterData, setClusterData, clusterLoading, setClusterLoading,
     discoveredResources, setDiscoveredResources,
     discCacheRef, resourceLookup, fetchResource,
-    getTF, setTF,
+    getTF, setTF, tabFilters,
   } = useDataStore();
 
   const {
@@ -197,6 +198,44 @@ export default function KubeClient() {
     [setTabs, setActiveTab],
   );
 
+  // ── Session restore / persist ───────────────────────────────────────────
+
+  const sessionRef = useRef(null);
+  if (sessionRef.current === null) sessionRef.current = loadSession();
+  // Restored menu item that still needs a fetch (non-watched or discovered types).
+  const pendingFetchRef = useRef(null);
+
+  useEffect(() => {
+    const { resource, namespaces } = sessionRef.current;
+    for (const [cid, ns] of Object.entries(namespaces)) {
+      if (ns && ns !== "All") setTF(cid, { namespace: ns });
+    }
+    if (resource && resource !== "dashboard") {
+      setNav((n) => ({ ...n, activeResource: resource }));
+      pendingFetchRef.current = resource;
+    }
+  }, [setTF, setNav]);
+
+  useEffect(() => {
+    const rt = pendingFetchRef.current;
+    if (!rt || !activeClusterId) return;
+    const isCommon = COMMON_RESOURCES.some((r) => r.key === rt);
+    if (!isCommon && !resourceLookup[rt]) return; // wait for discovery
+    pendingFetchRef.current = null;
+    fetchResource(rt, activeClusterId, resourceLookup);
+  }, [activeClusterId, resourceLookup, fetchResource]);
+
+  useEffect(() => {
+    if (!activeClusterId) return; // don't clobber the saved session before clusters load
+    const namespaces = { ...sessionRef.current.namespaces };
+    for (const [cid, tf] of Object.entries(tabFilters)) {
+      if (tf?.namespace) namespaces[cid] = tf.namespace;
+    }
+    const session = { cluster: activeClusterId, resource: nav.activeResource, namespaces };
+    sessionRef.current = session;
+    saveSession(session);
+  }, [activeClusterId, nav.activeResource, tabFilters]);
+
   // ── Initial load ─────────────────────────────────────────────────────────
 
   const initialLoadDone = useRef(false);
@@ -208,6 +247,11 @@ export default function KubeClient() {
         const colored = assignClusterColors(list);
         setClusters(colored);
         setClustersError(null);
+        const saved = sessionRef.current.cluster;
+        if (saved && colored.find((c) => c.id === saved)) {
+          setActiveClusterId(saved);
+          return;
+        }
         getDefaultContext()
           .then((ctx) => {
             if (ctx && colored.find((c) => c.id === ctx)) setActiveClusterId(ctx);
