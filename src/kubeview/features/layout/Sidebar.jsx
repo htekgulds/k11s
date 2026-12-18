@@ -33,7 +33,7 @@ export function Sidebar({
         key={key}
         type="button"
         onClick={(e) => onOpenResource(key, { newTab: e.ctrlKey || e.metaKey })}
-        onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onOpenResource(key, { newTab: true }); } }}
+        onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onOpenResource(key, { newTab: true, background: true }); } }}
         className={cn(
           "group w-full flex items-center gap-2.5 px-2.5 py-[7px] rounded-lg text-left text-[13px] font-medium",
           "transition-colors cursor-pointer",

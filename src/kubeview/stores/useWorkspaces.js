@@ -26,12 +26,13 @@ export function useWorkspaces() {
   }, []);
 
   // Opens right after the active tab, like a browser.
-  const open = useCallback((ws) => {
+  // background: keep the current tab focused (middle-click).
+  const open = useCallback((ws, { background = false } = {}) => {
     setState((s) => {
       const idx = s.list.findIndex((w) => w.id === s.active);
       const list = [...s.list];
       list.splice(idx < 0 ? list.length : idx + 1, 0, ws);
-      return { list, active: ws.id };
+      return { list, active: background ? (s.active ?? s.list[0]?.id ?? ws.id) : ws.id };
     });
   }, []);
 

@@ -208,7 +208,7 @@ export default function KubeClient() {
     const ws = activeWsRef.current;
     if (!ws) return;
     fetchResource(resType, ws.clusterId, resourceLookup);
-    if (opts.newTab) openWs(makeWorkspace({ clusterId: ws.clusterId, resource: resType, namespace: ws.namespace }));
+    if (opts.newTab) openWs(makeWorkspace({ clusterId: ws.clusterId, resource: resType, namespace: ws.namespace }), { background: opts.background });
     else updateActive({ resource: resType, detail: null, filter: "" });
   }, [fetchResource, resourceLookup, openWs, updateActive]);
 
@@ -221,7 +221,7 @@ export default function KubeClient() {
       openWs(makeWorkspace({
         clusterId: cid, resource: resType, detail,
         namespace: cid === ws.clusterId ? ws.namespace : nsFor(cid),
-      }));
+      }), { background: opts.background });
     } else {
       updateActive((w) => ({
         resource: resType, detail,

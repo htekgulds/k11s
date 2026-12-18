@@ -398,7 +398,7 @@ export function ResourceListTab({
                   <tr
                     key={row.id}
                     onClick={(e) => onSelect(row.original, { newTab: e.ctrlKey || e.metaKey })}
-                    onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onSelect(row.original, { newTab: true }); } }}
+                    onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onSelect(row.original, { newTab: true, background: true }); } }}
                     onMouseMove={() => cursor !== i && cursor !== -1 && setCursor(i)}
                     onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, row: row.original }); }}
                     className={cn(
