@@ -13,8 +13,8 @@ export function DetailView({ obj, type, allData, clusterId, onNavigate, onBack, 
   const related = useMemo(() => getRelated(obj, type, allData), [obj, type, allData]);
 
   const tabData = useMemo(() => ({
-    obj, type, allData, clusterId, graph, related, onNavigate,
-  }), [obj, type, allData, clusterId, graph, related, onNavigate]);
+    obj, type, allData, clusterId, graph, related, onNavigate, active,
+  }), [obj, type, allData, clusterId, graph, related, onNavigate, active]);
 
   const availableTabs = getAvailableTabs(type);
   const activeTabKey = availableTabs.includes(subTab) ? subTab : availableTabs[0] || "info";

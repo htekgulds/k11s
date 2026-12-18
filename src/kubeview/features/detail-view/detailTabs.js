@@ -21,7 +21,7 @@ export const DETAIL_TABS = {
     label: "Metrics",
     component: MetricsTab,
     required: false,
-    getProps: (tabData) => ({ obj: tabData.obj, clusterId: tabData.clusterId }),
+    getProps: (tabData) => ({ obj: tabData.obj, clusterId: tabData.clusterId, active: tabData.active }),
   },
   logs: {
     label: "Logs",
