@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { k8sInvoke } from "./resources";
 
-export async function getPodMetrics(namespace, pod) {
-  return invoke("get_pod_metrics", { namespace, pod });
+export async function getPodMetrics(namespace, pod, clusterId) {
+  return k8sInvoke("get_pod_metrics", { namespace, pod }, clusterId);
 }

@@ -30,7 +30,7 @@ export function MetricsTab({ obj, clusterId }) {
     if (!obj?.namespace || !obj?.name) return;
     setLoading(true);
     setError(null);
-    getPodMetrics(obj.namespace, obj.name)
+    getPodMetrics(obj.namespace, obj.name, clusterId)
       .then((m) => {
         setMetrics(m);
         setLoading(false);
