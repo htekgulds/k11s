@@ -53,9 +53,9 @@ struct MetricsServerError {
 /// Parse a Kubernetes resource quantity into millicores (for CPU)
 fn parse_cpu_millicores(s: &str) -> f64 {
     let s = s.trim();
-    if let Some(_suffix) = s.strip_suffix('n') {
+    if let Some(suffix) = s.strip_suffix('n') {
         // nanocores -> millicores
-        s.parse::<f64>().unwrap_or(0.0) / 1_000_000.0
+        suffix.parse::<f64>().unwrap_or(0.0) / 1_000_000.0
     } else if let Some(suffix) = s.strip_suffix('u') {
         // microcores -> millicores
         suffix.parse::<f64>().unwrap_or(0.0) / 1_000.0
