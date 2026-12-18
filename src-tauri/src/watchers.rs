@@ -118,6 +118,14 @@ fn emit_apply(
     emit(app, context, resource_type, "apply", &name, &namespace, Some(obj.clone()));
 }
 
+/// Part of a (re)list: the frontend buffers these and swaps the whole list in
+/// on `init_done`, so objects deleted while we weren't watching disappear.
+fn emit_init_apply(app: &tauri::AppHandle, context: &str, resource_type: &str, obj: &Value) {
+    let name = obj["name"].as_str().unwrap_or("").to_string();
+    let namespace = obj["namespace"].as_str().unwrap_or("").to_string();
+    emit(app, context, resource_type, "init_apply", &name, &namespace, Some(obj.clone()));
+}
+
 fn emit_delete<K>(app: &tauri::AppHandle, context: &str, resource_type: &str, obj: &K)
 where
     K: Resource,
@@ -262,12 +270,14 @@ async fn watch_type<K, F>(
                     }
                     Some(Ok(watcher::Event::InitApply(obj))) => {
                         let v = converter(obj);
-                        emit_apply(&app, &context, &resource_type, &v);
+                        emit_init_apply(&app, &context, &resource_type, &v);
                     }
                     Some(Ok(watcher::Event::InitDone)) => {
                         emit(&app, &context, &resource_type, "init_done", "", "", None);
                     }
-                    Some(Ok(watcher::Event::Init)) => {}
+                    Some(Ok(watcher::Event::Init)) => {
+                        emit(&app, &context, &resource_type, "init", "", "", None);
+                    }
                     Some(Err(e)) => {
                         if is_fatal(&e) {
                             eprintln!("watcher for {resource_type} stopped: {e}");
@@ -299,12 +309,18 @@ async fn watch_nodes(
             _ = cancel.cancelled() => break,
             maybe_event = stream.next() => {
                 match maybe_event {
-                    Some(Ok(watcher::Event::Apply(obj))) | Some(Ok(watcher::Event::InitApply(obj))) => {
+                    Some(Ok(ev @ (watcher::Event::Apply(_) | watcher::Event::InitApply(_)))) => {
+                        let initial = matches!(ev, watcher::Event::InitApply(_));
+                        let (watcher::Event::Apply(obj) | watcher::Event::InitApply(obj)) = ev else { unreachable!() };
                         let counts = crate::kube::nodes::pods_per_node(&client).await;
                         let node_name = obj.metadata.name.clone().unwrap_or_default();
                         let count = counts.get(&node_name).copied().unwrap_or(0);
                         let v = serde_json::to_value(crate::kube::nodes::node_to_info(obj, count)).unwrap_or_default();
-                        emit_apply(&app, &context, &resource_type, &v);
+                        if initial {
+                            emit_init_apply(&app, &context, &resource_type, &v);
+                        } else {
+                            emit_apply(&app, &context, &resource_type, &v);
+                        }
                     }
                     Some(Ok(watcher::Event::Delete(obj))) => {
                         emit_delete(&app, &context, &resource_type, &obj);
@@ -312,7 +328,9 @@ async fn watch_nodes(
                     Some(Ok(watcher::Event::InitDone)) => {
                         emit(&app, &context, &resource_type, "init_done", "", "", None);
                     }
-                    Some(Ok(watcher::Event::Init)) => {}
+                    Some(Ok(watcher::Event::Init)) => {
+                        emit(&app, &context, &resource_type, "init", "", "", None);
+                    }
                     Some(Err(e)) => {
                         if is_fatal(&e) {
                             eprintln!("watcher for nodes stopped: {e}");

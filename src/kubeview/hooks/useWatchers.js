@@ -8,17 +8,33 @@ export function useWatchers({
 }) {
   const unlistenRef = useRef(null);
   const activeIdRef = useRef(activeClusterId);
+  // Objects from an in-progress (re)list, keyed "context\0resourceType".
+  // Swapped in as the full list on init_done so stale entries are dropped.
+  const initBufRef = useRef({});
 
   useEffect(() => {
     let unlisten = null;
     onResourceUpdate((payload) => {
       const { context, resource_type: resourceType, action, name, namespace, object } = payload;
+      const key = `${context}\0${resourceType}`;
 
-      if (action === "apply" && object) {
+      if (action === "init") {
+        initBufRef.current[key] = [];
+      } else if (action === "init_apply" && object) {
+        (initBufRef.current[key] ||= []).push(object);
+      } else if (action === "apply" && object) {
         setClusterData((prev) => applyUpdate(prev, context, resourceType, name, namespace, object));
       } else if (action === "delete") {
         setClusterData((prev) => removeUpdate(prev, context, resourceType, name, namespace));
       } else if (action === "init_done") {
+        const fresh = initBufRef.current[key];
+        delete initBufRef.current[key];
+        if (fresh) {
+          setClusterData((prev) => ({
+            ...prev,
+            [context]: { ...(prev[context] || {}), [resourceType]: fresh },
+          }));
+        }
         setClusterLoading((prev) => ({
           ...prev,
           [context]: { ...(prev[context] || {}), [resourceType]: false },
