@@ -4,7 +4,7 @@ import { exportContent } from "../../api/export";
 import { cn } from "../../utils/cn";
 import { Spinner } from "../../components/ui/Spinner";
 
-export function DescribeTab({ obj, clusterId }) {
+export function DescribeTab({ obj, type, clusterId }) {
   const [describe, setDescribe] = useState(null);
   const [fetching, setFetching] = useState(false);
 
@@ -13,7 +13,7 @@ export function DescribeTab({ obj, clusterId }) {
     try {
       const res = await k8sInvoke(
         "describe_resource",
-        { kind: obj.resourceType, name: obj.name, namespace: obj.namespace },
+        { kind: type, name: obj.name, namespace: obj.namespace || null },
         clusterId,
       );
       setDescribe(res.describe);
@@ -22,7 +22,7 @@ export function DescribeTab({ obj, clusterId }) {
     } finally {
       setFetching(false);
     }
-  }, [obj.name, obj.namespace, obj.resourceType, clusterId]);
+  }, [obj.name, obj.namespace, type, clusterId]);
 
   useEffect(() => {
     load();

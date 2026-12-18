@@ -51,7 +51,7 @@ export const DETAIL_TABS = {
     label: "Describe",
     component: DescribeTab,
     required: false,
-    getProps: (tabData) => ({ obj: tabData.obj, clusterId: tabData.clusterId }),
+    getProps: (tabData) => ({ obj: tabData.obj, type: tabData.type, clusterId: tabData.clusterId }),
   },
   data: {
     label: "Data",

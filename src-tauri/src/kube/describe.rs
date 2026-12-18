@@ -159,6 +159,48 @@ pub(crate) async fn describe_resource(
                 .map_err(|e| format!("Failed to get pvc: {e}"))?;
             serde_json::to_value(&obj).map_err(|e| format!("Serialization error: {e}"))?
         }
+        "daemonsets" | "DaemonSet" => {
+            let ns = namespace.ok_or("namespace required")?;
+            let obj = Api::<k8s_openapi::api::apps::v1::DaemonSet>::namespaced(client, &ns)
+                .get(&name)
+                .await
+                .map_err(|e| format!("Failed to get daemonset: {e}"))?;
+            serde_json::to_value(&obj).map_err(|e| format!("Serialization error: {e}"))?
+        }
+        "cronjobs" | "CronJob" => {
+            let ns = namespace.ok_or("namespace required")?;
+            let obj = Api::<k8s_openapi::api::batch::v1::CronJob>::namespaced(client, &ns)
+                .get(&name)
+                .await
+                .map_err(|e| format!("Failed to get cronjob: {e}"))?;
+            serde_json::to_value(&obj).map_err(|e| format!("Serialization error: {e}"))?
+        }
+        "jobs" | "Job" => {
+            let ns = namespace.ok_or("namespace required")?;
+            let obj = Api::<k8s_openapi::api::batch::v1::Job>::namespaced(client, &ns)
+                .get(&name)
+                .await
+                .map_err(|e| format!("Failed to get job: {e}"))?;
+            serde_json::to_value(&obj).map_err(|e| format!("Serialization error: {e}"))?
+        }
+        "hpas" | "HorizontalPodAutoscaler" => {
+            let ns = namespace.ok_or("namespace required")?;
+            match Api::<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler>::namespaced(client.clone(), &ns)
+                .get(&name)
+                .await
+            {
+                Ok(obj) => serde_json::to_value(&obj).map_err(|e| format!("Serialization error: {e}"))?,
+                // Pre-1.23 clusters only serve autoscaling/v1.
+                Err(e) if crate::kube::resources::is_not_found(&e) => {
+                    let obj = Api::<k8s_openapi::api::autoscaling::v1::HorizontalPodAutoscaler>::namespaced(client, &ns)
+                        .get(&name)
+                        .await
+                        .map_err(|e| format!("Failed to get HPA: {e}"))?;
+                    serde_json::to_value(&obj).map_err(|e| format!("Serialization error: {e}"))?
+                }
+                Err(e) => return Err(format!("Failed to get HPA: {e}")),
+            }
+        }
         _ => return Err(format!("Unsupported resource kind: {kind}")),
     };
 
