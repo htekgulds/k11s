@@ -26,15 +26,60 @@ function Bar({ value, max, label, color }) {
 // so polling faster than that only returns the same sample.
 const INTERVALS = [0, 10, 15, 20, 30];
 const INTERVAL_KEY = "k11s_metrics_interval";
+const HISTORY_MS = 5 * 60 * 1000;
+
+// htop-style mini chart over the last HISTORY_MS. Y scale: limit if set, else peak.
+function Sparkline({ points, field, limit, color }) {
+  const W = 300, H = 44;
+  const now = Date.now();
+  const vals = points.map((p) => p[field]);
+  const peak = Math.max(...vals, 0);
+  const max = limit > 0 ? Math.max(limit, peak) : peak * 1.25 || 1;
+  const x = (t) => W - ((now - t) / HISTORY_MS) * W;
+  const y = (v) => H - (v / max) * (H - 2) - 1;
+  const line = points.map((p) => `${x(p.t).toFixed(1)},${y(p[field]).toFixed(1)}`).join(" ");
+  const first = points[0];
+  const last = points[points.length - 1];
+  return (
+    <div className="relative mt-1.5 h-11 rounded bg-surface-2 overflow-hidden">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+        {[0.25, 0.5, 0.75].map((f) => (
+          <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="rgb(var(--line))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        ))}
+        {points.length > 1 && (
+          <>
+            <polygon
+              points={`${x(first.t).toFixed(1)},${H} ${line} ${x(last.t).toFixed(1)},${H}`}
+              fill={color} fillOpacity="0.15"
+            />
+            <polyline points={line} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          </>
+        )}
+      </svg>
+      {points.length < 2 && (
+        <div className="absolute inset-0 grid place-items-center text-[10.5px] text-faint">collecting…</div>
+      )}
+      <span className="absolute left-1.5 top-0.5 text-[10px] text-faint">5m</span>
+    </div>
+  );
+}
 
 function loadInterval() {
   const v = Number(localStorage.getItem(INTERVAL_KEY));
   return INTERVALS.includes(v) ? v : 15;
 }
 
-function Toolbar({ interval, setInterval: setIv, onRefresh, busy }) {
+function Toolbar({ interval, setInterval: setIv, onRefresh, busy, live }) {
   return (
     <div className="flex items-center gap-2 px-5 pt-4 text-[12px] text-muted">
+      <span
+        className={cn("relative w-2 h-2 rounded-full", live ? "bg-success" : "bg-faint")}
+        title={live ? "Live" : "Auto-refresh off"}
+      >
+        {live && <span className="absolute inset-0 rounded-full bg-success animate-ping opacity-60" />}
+      </span>
+      <span>{live ? "Live" : "Paused"}</span>
+      <span className="w-px h-3.5 bg-line mx-1" />
       <span>Refresh</span>
       <select
         value={interval}
@@ -70,18 +115,37 @@ export function MetricsTab({ obj, clusterId, active = true }) {
     localStorage.setItem(INTERVAL_KEY, String(v));
   };
 
+  // Per-container samples kept while the tab is open (metrics-server has no history).
+  const [history, setHistory] = useState({});
+
   // First load per pod shows the spinner; later refreshes keep the old values visible.
   useEffect(() => {
     setLoading(true);
     setMetrics(null);
+    setHistory({});
   }, [obj?.namespace, obj?.name, clusterId]);
+
+  const record = (list) => {
+    const now = Date.now();
+    setHistory((prev) => {
+      const next = {};
+      for (const m of list) {
+        const t = Date.parse(m.timestamp) || now;
+        const pts = (prev[m.name] || []).filter((p) => p.t >= now - HISTORY_MS);
+        // Same sample from metrics-server → don't add a duplicate point.
+        if (!pts.length || pts[pts.length - 1].t !== t) pts.push({ t, cpu: m.cpu, mem: m.memory });
+        next[m.name] = pts;
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!obj?.namespace || !obj?.name) return;
     let cancelled = false;
     setBusy(true);
     getPodMetrics(obj.namespace, obj.name, clusterId)
-      .then((m) => { if (!cancelled) { setMetrics(m); setError(null); } })
+      .then((m) => { if (!cancelled) { setMetrics(m); setError(null); record(m); } })
       .catch((e) => { if (!cancelled) setError(String(e)); })
       .finally(() => { if (!cancelled) { setLoading(false); setBusy(false); } });
     return () => { cancelled = true; };
@@ -98,20 +162,23 @@ export function MetricsTab({ obj, clusterId, active = true }) {
   }, [interval, active]);
 
   const toolbar = (
-    <Toolbar interval={interval} setInterval={setInterval_} onRefresh={() => setTick((t) => t + 1)} busy={busy} />
+    <Toolbar
+      interval={interval} setInterval={setInterval_} onRefresh={() => setTick((t) => t + 1)}
+      busy={busy} live={!!interval && active && !error}
+    />
   );
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col h-full w-full overflow-hidden">
       {toolbar}
       <div className="flex-1 overflow-auto">
-        <MetricsBody loading={loading} error={error} metrics={metrics} />
+        <MetricsBody loading={loading} error={error} metrics={metrics} history={history} />
       </div>
     </div>
   );
 }
 
-function MetricsBody({ loading, error, metrics }) {
+function MetricsBody({ loading, error, metrics, history }) {
   if (loading) {
     return (
       <div className={cn("p-6", "text-muted text-[13px]")}>
@@ -152,7 +219,7 @@ function MetricsBody({ loading, error, metrics }) {
   }
 
   return (
-    <div className={cn("p-5 flex flex-col gap-4")}>
+    <div className="p-5 grid gap-4 grid-cols-[repeat(auto-fill,minmax(340px,1fr))]">
       {metrics.map((m) => (
         <div
           key={m.name}
@@ -195,6 +262,7 @@ function MetricsBody({ loading, error, metrics }) {
                 color="rgb(var(--primary))"
               />
             )}
+            <Sparkline points={history[m.name] || []} field="cpu" limit={m.cpu_limit} color="rgb(var(--primary))" />
           </div>
 
           {/* Memory */}
@@ -222,6 +290,7 @@ function MetricsBody({ loading, error, metrics }) {
                 color="rgb(var(--info))"
               />
             )}
+            <Sparkline points={history[m.name] || []} field="mem" limit={m.memory_limit} color="rgb(var(--info))" />
           </div>
         </div>
       ))}
