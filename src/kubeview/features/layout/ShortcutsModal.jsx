@@ -6,7 +6,8 @@ const SECTIONS = [
   {
     title: "General",
     items: [
-      { keys: "Ctrl K", desc: "Search / command palette" },
+      { keys: "Ctrl K", desc: "Go to resource type" },
+      { keys: "Ctrl Shift K", desc: "Switch cluster" },
       { keys: "?", desc: "Show this panel" },
       { keys: "Esc", desc: "Close dialog · back from detail page" },
     ],

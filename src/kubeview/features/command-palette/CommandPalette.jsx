@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, CornerDownRight } from "lucide-react";
-import { Spinner } from "../../components/ui/Spinner";
+import { useEffect, useRef, useState } from "react";
+import { Box, Boxes, Server } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { cn } from "../../utils/cn";
 
-export function CommandPalette({ open, query, setQuery, items, onClose, inputRef, stale }) {
+// Ctrl+K: jump to a resource type (Deployments, ServiceAccounts, CRDs…) by name,
+// kind or short name. Ctrl+Shift+K: switch cluster. Tab toggles between the two.
+// Enter applies to the current tab, Ctrl+Enter opens a new one.
+const MODES = {
+  resource: { Icon: Boxes, label: "Resources", placeholder: "Go to resource type… (deploy, sa, ingress, crd)", empty: "No matching resource type" },
+  cluster: { Icon: Server, label: "Clusters", placeholder: "Switch cluster…", empty: "No matching cluster" },
+};
+
+export function CommandPalette({ open, query, setQuery, items, onClose, inputRef, mode = "resource", onModeChange }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const visible = items.filter((i) => !i.separator).slice(0, 10);
   const listRef = useRef(null);
 
   useEffect(() => {
@@ -18,22 +24,22 @@ export function CommandPalette({ open, query, setQuery, items, onClose, inputRef
     el?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex]);
 
-  useHotkeys("down", () => setSelectedIndex((i) => Math.min(i + 1, visible.length - 1)), { enableOnFormTags: true, enabled: open, preventDefault: true }, [visible.length, open]);
-  useHotkeys("up", () => setSelectedIndex((i) => Math.max(i - 1, 0)), { enableOnFormTags: true, enabled: open, preventDefault: true }, [open]);
-  useHotkeys("enter", () => {
-    const item = visible[selectedIndex];
-    if (item) { item.fn(); onClose(); }
-  }, { enableOnFormTags: true, enabled: open }, [visible, selectedIndex, onClose, open]);
-
-  const runItem = useCallback((item) => {
-    item.fn();
+  const run = (item, opts = {}) => {
+    if (!item) return;
+    item.fn(opts);
     onClose();
-  }, [onClose]);
+  };
+
+  const hk = { enableOnFormTags: true, enabled: open, preventDefault: true };
+  useHotkeys("down", () => setSelectedIndex((i) => Math.min(i + 1, items.length - 1)), hk, [items.length, open]);
+  useHotkeys("up", () => setSelectedIndex((i) => Math.max(i - 1, 0)), hk, [open]);
+  useHotkeys("enter", () => run(items[selectedIndex]), hk, [items, selectedIndex, open]);
+  useHotkeys("mod+enter", () => run(items[selectedIndex], { newTab: true }), hk, [items, selectedIndex, open]);
+  useHotkeys("tab", () => { onModeChange?.(mode === "cluster" ? "resource" : "cluster"); setSelectedIndex(0); }, hk, [mode, open, onModeChange]);
+
+  const M = MODES[mode] || MODES.resource;
 
   if (!open) return null;
-
-  let renderIdx = 0;
-  const hasResources = items.some((i) => i.obj);
 
   return (
     <div
@@ -45,7 +51,7 @@ export function CommandPalette({ open, query, setQuery, items, onClose, inputRef
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 px-4 py-3.5 border-b border-line">
-          <Search size={17} className="text-muted flex-shrink-0" />
+          <M.Icon size={17} className="text-primary flex-shrink-0" />
           <input
             ref={inputRef}
             value={query}
@@ -53,25 +59,36 @@ export function CommandPalette({ open, query, setQuery, items, onClose, inputRef
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Search resources, open a view, switch cluster…"
+            placeholder={M.placeholder}
             className="flex-1 bg-transparent border-none outline-none text-[14px] text-fg placeholder:text-muted"
           />
-          {stale && <Spinner size={14} />}
-          <kbd className="kbd">Esc</kbd>
+          <div className="flex items-center rounded-md border border-line p-0.5 flex-shrink-0">
+            {Object.entries(MODES).map(([key, m]) => (
+              <button
+                key={key}
+                type="button"
+                title={`${m.label} (${key === "cluster" ? "Ctrl Shift K" : "Ctrl K"})`}
+                onClick={() => { onModeChange?.(key); setSelectedIndex(0); inputRef?.current?.focus(); }}
+                className={cn(
+                  "flex items-center gap-1 px-1.5 py-0.5 rounded text-[11.5px] cursor-pointer",
+                  mode === key ? "bg-primary/15 text-primary" : "text-muted hover:text-fg"
+                )}
+              >
+                <m.Icon size={12} />
+                {m.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div ref={listRef} className="max-h-[360px] overflow-y-auto p-2">
-          {hasResources && <div className="menu-label">Resources</div>}
-          {items.map((item, i) => {
-            if (item.separator) {
-              return <div key={`sep-${i}`} className="menu-label mt-1">Actions</div>;
-            }
-            const idx = renderIdx++;
+        <div ref={listRef} className="max-h-[380px] overflow-y-auto p-2">
+          {items.map((item, idx) => {
             const isSelected = selectedIndex === idx;
+            const Icon = item.Icon || Box;
             return (
               <button
-                key={i}
+                key={`${item.label}-${idx}`}
                 type="button"
-                onClick={() => runItem(item)}
+                onClick={(e) => run(item, { newTab: e.ctrlKey || e.metaKey })}
                 onMouseEnter={() => setSelectedIndex(idx)}
                 className={cn(
                   "flex items-center gap-2.5 w-full text-left px-2.5 py-2 rounded-lg text-[13px] cursor-pointer",
@@ -79,20 +96,26 @@ export function CommandPalette({ open, query, setQuery, items, onClose, inputRef
                 )}
               >
                 {item.clusterColor ? (
-                  <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: item.clusterColor }} />
+                  <span className="relative flex-shrink-0">
+                    <Server size={15} className={isSelected ? "text-primary" : "text-muted"} />
+                    <span className="absolute -right-0.5 -bottom-0.5 w-[7px] h-[7px] rounded-full ring-2 ring-surface" style={{ background: item.clusterColor }} />
+                  </span>
                 ) : (
-                  <CornerDownRight size={14} className="text-muted flex-shrink-0" />
+                  <Icon size={15} className={cn("flex-shrink-0", isSelected ? "text-primary" : "text-muted")} />
                 )}
-                <span className="truncate flex-1 min-w-0">{item.label}</span>
+                <span className="truncate">{item.label}</span>
+                <span className="flex-1 min-w-0 truncate text-[11.5px] text-faint">{item.hint}</span>
                 {isSelected && <kbd className="kbd">↵</kbd>}
               </button>
             );
           })}
-          {!items.length && <div className="px-3 py-5 text-center text-muted">No match</div>}
+          {!items.length && <div className="px-3 py-5 text-center text-muted">{M.empty}</div>}
         </div>
         <div className="flex gap-4 px-4 py-2.5 border-t border-line bg-surface-2 text-[11.5px] text-muted">
           <span className="flex items-center gap-1.5"><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> select</span>
           <span className="flex items-center gap-1.5"><kbd className="kbd">↵</kbd> open</span>
+          <span className="flex items-center gap-1.5"><kbd className="kbd">Ctrl</kbd><kbd className="kbd">↵</kbd> new tab</span>
+          <span className="flex items-center gap-1.5"><kbd className="kbd">Tab</kbd> {mode === "cluster" ? "resources" : "clusters"}</span>
           <span className="flex items-center gap-1.5"><kbd className="kbd">Esc</kbd> close</span>
         </div>
       </div>

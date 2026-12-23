@@ -13,6 +13,13 @@ pub(crate) struct DiscoveredResource {
     pub namespaced: bool,
     pub is_common: bool,
     pub verbs: Vec<String>,
+    pub short_names: Vec<String>,
+}
+
+fn str_array(v: &serde_json::Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .unwrap_or_default()
 }
 
 pub(crate) const COMMON_RESOURCES: &[&str] = &[
@@ -48,14 +55,8 @@ pub(crate) async fn discover_resources(
                 kind: res["kind"].as_str().unwrap_or("").to_string(),
                 namespaced: res["namespaced"].as_bool().unwrap_or(false),
                 is_common: common_set.contains(name),
-                verbs: res["verbs"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|v| v.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                verbs: str_array(&res["verbs"]),
+                short_names: str_array(&res["shortNames"]),
             });
         }
     }
@@ -89,14 +90,8 @@ pub(crate) async fn discover_resources(
                                 kind: res["kind"].as_str().unwrap_or("").to_string(),
                                 namespaced: res["namespaced"].as_bool().unwrap_or(false),
                                 is_common: common_set.contains(name),
-                                verbs: res["verbs"]
-                                    .as_array()
-                                    .map(|a| {
-                                        a.iter()
-                                            .filter_map(|v| v.as_str().map(String::from))
-                                            .collect()
-                                    })
-                                    .unwrap_or_default(),
+                                verbs: str_array(&res["verbs"]),
+                                short_names: str_array(&res["shortNames"]),
                             });
                         }
                     }

@@ -1,11 +1,10 @@
-import { useState, useCallback, useEffect, useMemo, useRef, useDeferredValue } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Plus } from "lucide-react";
-import MiniSearch from "minisearch";
 import { cn } from "./utils/cn";
 import { loadSession, saveSession } from "./utils/session";
-import { COMMON_RESOURCES, resourceMeta } from "./constants";
+import { COMMON_RESOURCES, DASHBOARD_ICON, resourceMeta } from "./constants";
 import { assignClusterColors } from "./utils/clusterColors";
 import {
   listClusters, getDefaultContext, getKubeconfigPaths,
@@ -52,6 +51,15 @@ const WATCHED = new Set([
   "secrets", "pvcs", "daemonsets", "cronjobs", "jobs", "hpas",
 ]);
 
+// Frontend keys whose API plural differs.
+const COMMON_PLURAL = { pvcs: "persistentvolumeclaims", hpas: "horizontalpodautoscalers" };
+
+function isSubsequence(q, s) {
+  let i = 0;
+  for (const ch of s) if (ch === q[i]) i++;
+  return i === q.length;
+}
+
 // ── Main component ────────────────────────────────────────────────────────
 
 export default function KubeClient() {
@@ -71,6 +79,8 @@ export default function KubeClient() {
     cmdOpen, setCmdOpen, cmdQuery, setCmdQuery,
     shortcutsOpen, setShortcutsOpen,
   } = useNavigationStore();
+  const [cmdMode, setCmdMode] = useState("resource"); // "resource" | "cluster"
+  const openPalette = useCallback((mode) => { setCmdMode(mode); setCmdQuery(""); setCmdOpen(true); }, [setCmdOpen, setCmdQuery]);
 
   const {
     workspaces, activeWs, update: updateWs, updateActive, open: openWs,
@@ -93,8 +103,6 @@ export default function KubeClient() {
   const activeIdRef = useRef(activeClusterId);
   activeIdRef.current = activeClusterId;
 
-  const deferredQuery = useDeferredValue(cmdQuery);
-  const searchStale = cmdQuery !== deferredQuery;
 
   // ── Drag & Drop (YAML apply) ─────────────────────────────────────────────
 
@@ -317,177 +325,84 @@ export default function KubeClient() {
     }
   }, [proxyCluster, setClusters]);
 
-  // ── Command palette items ───────────────────────────────────────────────
+  // ── Command palette: find a resource type by name ───────────────────────
+  // (Object search across clusters is disabled for now.)
 
-  const cmdItems = useMemo(() => [
-    ...clusters
-      .filter((c) => c.id !== activeClusterId)
-      .map((c) => ({ label: `Switch to ${c.label}`, fn: () => switchCluster(c.id) })),
-    ...COMMON_RESOURCES.map((r) => ({ label: `Open ${r.label}`, fn: () => openResourceView(r.key) })),
-    { label: "Refresh all", fn: () => COMMON_RESOURCES.forEach((rt) => fetchResource(rt.key)) },
-    { label: "New tab", fn: newTab },
-    ...(workspaces.length > 1
-      ? [{ label: "Close other tabs", fn: () => activeWs && resetWs([activeWs]) }]
-      : []),
-  ], [clusters, activeClusterId, switchCluster, openResourceView, fetchResource, newTab, workspaces.length, activeWs, resetWs]);
-
-  // ── MiniSearch index (incremental updates via ref) ────────────────────
-
-  const searchIndexRef = useRef({ miniSearch: null, entries: [], docIdCounter: 0, initialized: false });
-
-  useEffect(() => {
-    // Initialize MiniSearch on first run
-    if (!searchIndexRef.current.miniSearch) {
-      searchIndexRef.current.miniSearch = new MiniSearch({
-        fields: ["name", "namespace", "type", "cluster"],
-        storeFields: ["clusterId", "rt", "clusterLabel", "clusterColor", "typeShort", "objName", "objNamespace"],
-        idField: "id",
+  const resourceTypes = useMemo(() => {
+    const disc = discoveredResources || [];
+    const listable = disc.filter((r) => !r.verbs?.length || r.verbs.includes("list"));
+    const out = [{ key: "dashboard", label: "Overview", Icon: DASHBOARD_ICON, terms: ["overview", "dashboard"], hint: "", common: true }];
+    const covered = new Set();
+    for (const c of COMMON_RESOURCES) {
+      const plural = COMMON_PLURAL[c.key] || c.key;
+      const d = listable.find((r) => r.plural === plural);
+      covered.add(plural);
+      out.push({
+        key: c.key, label: c.label, Icon: c.Icon, shortcut: c.shortcut, common: true,
+        terms: [c.label, c.key, plural, d?.kind, ...(d?.short_names || [])].filter(Boolean).map((t) => t.toLowerCase()),
+        hint: d ? [d.kind, ...(d.short_names || [])].join(" · ") : "",
       });
     }
+    const seen = new Set();
+    for (const r of listable) {
+      if (covered.has(r.plural) || seen.has(r.plural)) continue;
+      seen.add(r.plural);
+      out.push({
+        key: r.plural, label: r.kind || r.plural, Icon: null, common: false,
+        terms: [r.kind, r.plural, ...(r.short_names || []), r.group].filter(Boolean).map((t) => t.toLowerCase()),
+        hint: [r.group || "core", ...(r.short_names || [])].join(" · "),
+      });
+    }
+    return out;
+  }, [discoveredResources]);
 
-    const ms = searchIndexRef.current.miniSearch;
-    const entries = searchIndexRef.current.entries;
-    let docIdCounter = searchIndexRef.current.docIdCounter;
-
-    // Build a map of current resources for diffing
-    const currentResources = new Map();
-    for (const [cid, cdata] of Object.entries(clusterData)) {
-      const cl = clusters.find((c) => c.id === cid);
-      const clLabel = cl?.label || cid;
-      const clColor = cl?.color || "#666";
-      for (const [rtKey, items] of Object.entries(cdata)) {
-        if (!Array.isArray(items)) continue;
-        const rt = COMMON_RESOURCES.find((r) => r.key === rtKey);
-        const rtLabel = rt?.label || rtKey;
-        for (const obj of items) {
-          const key = `${cid}:${rtKey}:${obj.namespace || ""}:${obj.name}`;
-          currentResources.set(key, { cid, clLabel, clColor, rtKey, rtLabel, obj });
+  const resourcePaletteItems = useMemo(() => {
+    const q = cmdQuery.trim().toLowerCase();
+    const scored = [];
+    for (const r of resourceTypes) {
+      let score = q ? 99 : (r.common ? 0 : 1);
+      if (q) {
+        for (const t of r.terms) {
+          if (t === q) score = Math.min(score, 0);
+          else if (t.startsWith(q)) score = Math.min(score, 1);
+          else if (t.includes(q)) score = Math.min(score, 2);
         }
+        if (score === 99 && isSubsequence(q, r.terms[0] || "")) score = 3;
+        if (score === 99) continue;
       }
+      scored.push({ r, score });
     }
+    if (q) scored.sort((a, b) => a.score - b.score || (b.r.common - a.r.common) || a.r.label.localeCompare(b.r.label));
+    return scored.map(({ r }) => ({
+      label: r.label, Icon: r.Icon, hint: r.hint, shortcut: r.shortcut,
+      fn: (opts) => openResourceView(r.key, opts),
+    }));
+  }, [resourceTypes, cmdQuery, openResourceView]);
 
-    // Track which docIds are still present
-    const seenDocIds = new Set();
+  const clusterPaletteItems = useMemo(() => {
+    const q = cmdQuery.trim().toLowerCase();
+    return clusters
+      .map((c) => {
+        const meta = [c.env, c.provider, c.region !== "—" && c.region].filter(Boolean).join(" · ");
+        const hay = [c.label, c.id, meta].join(" ").toLowerCase();
+        const score = !q ? 0 : c.label.toLowerCase().startsWith(q) ? 1 : hay.includes(q) ? 2 : isSubsequence(q, c.label.toLowerCase()) ? 3 : 99;
+        return { c, meta, score };
+      })
+      .filter((x) => x.score < 99)
+      .sort((a, b) => a.score - b.score || a.c.label.localeCompare(b.c.label))
+      .map(({ c, meta }) => ({
+        label: c.label,
+        hint: [meta, c.id === activeClusterId && "current"].filter(Boolean).join(" · "),
+        clusterColor: c.color,
+        fn: (opts) => {
+          const ws = activeWsRef.current;
+          if (opts?.newTab && ws) openWs(makeWorkspace({ clusterId: c.id, resource: ws.resource, namespace: nsFor(c.id) }));
+          else switchCluster(c.id);
+        },
+      }));
+  }, [clusters, cmdQuery, activeClusterId, switchCluster, openWs]);
 
-    // Add or update entries
-    for (const [key, res] of currentResources) {
-      let entry = entries.find((e) => e && e.key === key);
-      if (!entry) {
-        // New entry
-        const id = String(docIdCounter++);
-        entry = {
-          id,
-          key,
-          name: res.obj.name,
-          namespace: res.obj.namespace || "",
-          type: res.rtLabel,
-          cluster: res.clLabel,
-          clusterId: res.cid,
-          rt: res.rtKey,
-          clusterLabel: res.clLabel,
-          clusterColor: res.clColor,
-          typeShort: res.rtLabel.slice(0, 4),
-          objName: res.obj.name,
-          objNamespace: res.obj.namespace || "",
-          _obj: res.obj,
-        };
-        entries.push(entry);
-        if (ms) ms.add(entry);
-      } else {
-        // Existing entry - update stored fields if needed
-        entry.name = res.obj.name;
-        entry.namespace = res.obj.namespace || "";
-        entry.type = res.rtLabel;
-        entry.cluster = res.clLabel;
-        entry.clusterLabel = res.clLabel;
-        entry.clusterColor = res.clColor;
-        entry.typeShort = res.rtLabel.slice(0, 4);
-        entry.objName = res.obj.name;
-        entry.objNamespace = res.obj.namespace || "";
-        entry._obj = res.obj;
-        seenDocIds.add(entry.id);
-      }
-      seenDocIds.add(entry.id);
-    }
-
-    // Remove entries no longer present
-    for (let i = entries.length - 1; i >= 0; i--) {
-      const entry = entries[i];
-      if (entry && !seenDocIds.has(entry.id)) {
-        if (ms) ms.discard(entry.id);
-        entries.splice(i, 1);
-      }
-    }
-
-    searchIndexRef.current.docIdCounter = docIdCounter;
-    searchIndexRef.current.initialized = true;
-  }, [clusterData, clusters, COMMON_RESOURCES]);
-
-  // Expose stable reference for search results
-  const searchIndex = useMemo(
-    () => ({ miniSearch: searchIndexRef.current.miniSearch, entries: searchIndexRef.current.entries }),
-    [searchIndexRef.current.initialized, clusterData, clusters],
-  );
-
-  // ── Search results via MiniSearch (triggered by deferred query) ────────
-
-  const resourceItems = useMemo(
-    () => (cmdOpen && deferredQuery && searchIndex.entries.length > 0
-      ? (() => {
-          const q = deferredQuery;
-          const raw = searchIndex.miniSearch.search(q, {
-            prefix: true,
-            fuzzy: 0.15,
-            boost: { name: 3, cluster: 2 },
-          });
-          const results = [];
-          // Deduplicate by obj identity
-          const seen = new Set();
-          for (const hit of raw) {
-            const entry = searchIndex.entries[parseInt(hit.id)];
-            if (!entry || seen.has(entry._obj)) continue;
-            seen.add(entry._obj);
-            results.push({
-              label: `${entry.typeShort} ${entry.name} ${entry.namespace ? `(${entry.namespace})` : ""}`,
-              clusterLabel: entry.clusterLabel,
-              clusterColor: entry.clusterColor,
-              clusterId: entry.clusterId,
-              rt: entry.rt,
-              obj: entry._obj,
-            });
-            if (results.length >= 30) break;
-          }
-          results.sort((a, b) => {
-            const aExact = a.obj.name.toLowerCase() === q.toLowerCase() ? 0 : 1;
-            const bExact = b.obj.name.toLowerCase() === q.toLowerCase() ? 0 : 1;
-            return aExact - bExact || a.obj.name.localeCompare(b.obj.name);
-          });
-          return results;
-        })()
-      : []),
-    [cmdOpen, deferredQuery, searchIndex],
-  );
-
-  const paletteItems = useMemo(
-    () => resourceItems.length > 0
-      ? [
-          ...resourceItems.map((r) => ({
-            label: r.clusterLabel
-              ? `${r.label}  — ${r.clusterLabel}`
-              : r.label,
-            clusterColor: r.clusterColor,
-            obj: r.obj,
-            rt: r.rt,
-            clusterId: r.clusterId,
-            fn: () => openDetail(r.rt, r.obj, r.clusterId),
-          })),
-          ...(cmdItems.some((i) => !cmdQuery || i.label.toLowerCase().includes(cmdQuery.toLowerCase()))
-            ? [{ separator: true }] : []),
-          ...cmdItems.filter((i) => !cmdQuery || i.label.toLowerCase().includes(cmdQuery.toLowerCase())),
-        ]
-      : cmdItems.filter((i) => !cmdQuery || i.label.toLowerCase().includes(cmdQuery.toLowerCase())),
-    [resourceItems, cmdItems, cmdQuery, openDetail],
-  );
+  const paletteItems = cmdMode === "cluster" ? clusterPaletteItems : resourcePaletteItems;
 
   // ── Hotkeys ──────────────────────────────────────────────────────────────
 
@@ -497,8 +412,9 @@ export default function KubeClient() {
     if (cmdOpen || shortcutsOpen) return;
     if (activeWsRef.current?.detail) updateActive({ detail: null });
   }, [cmdOpen, shortcutsOpen, updateActive]);
-  useHotkeys("mod+k", () => setCmdOpen(true), { preventDefault: true, enableOnFormTags: true });
-  useHotkeys(":", () => setCmdOpen(true), { useKey: true, preventDefault: true });
+  useHotkeys("mod+k", () => openPalette("resource"), { preventDefault: true, enableOnFormTags: true }, [openPalette]);
+  useHotkeys("mod+shift+k", () => openPalette("cluster"), { preventDefault: true, enableOnFormTags: true }, [openPalette]);
+  useHotkeys(":", () => openPalette("resource"), { useKey: true, preventDefault: true }, [openPalette]);
   useHotkeys(
     COMMON_RESOURCES.map((r) => r.shortcut.toLowerCase()).join(", "),
     (e) => {
@@ -614,7 +530,7 @@ export default function KubeClient() {
     ? [
         { keys: ["Esc"], label: "back" },
         { keys: ["1", "–", "9"], label: "tabs" },
-        { keys: ["Ctrl", "K"], label: "search" },
+        { keys: ["Ctrl", "K"], label: "go to" },
         { keys: ["?"], label: "all shortcuts" },
       ]
     : currentResource !== "dashboard"
@@ -623,11 +539,11 @@ export default function KubeClient() {
         { keys: ["↵"], label: "open" },
         { keys: ["Ctrl", "↵"], label: "new tab" },
         { keys: ["/"], label: "filter" },
-        { keys: ["Ctrl", "K"], label: "search" },
+        { keys: ["Ctrl", "K"], label: "go to" },
         { keys: ["?"], label: "all shortcuts" },
       ]
     : [
-        { keys: ["Ctrl", "K"], label: "search" },
+        { keys: ["Ctrl", "K"], label: "go to" },
         { keys: ["P"], label: "pods" },
         { keys: ["D"], label: "deployments" },
         { keys: ["?"], label: "all shortcuts" },
@@ -640,8 +556,9 @@ export default function KubeClient() {
         query={cmdQuery}
         setQuery={setCmdQuery}
         items={paletteItems}
+        mode={cmdMode}
+        onModeChange={(m) => { setCmdMode(m); setCmdQuery(""); }}
         inputRef={cmdRef}
-        stale={searchStale}
         onClose={() => { setCmdOpen(false); setCmdQuery(""); }}
       />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
@@ -681,7 +598,8 @@ export default function KubeClient() {
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         <TopBar
           crumbs={crumbs}
-          onOpenPalette={() => setCmdOpen(true)}
+          onOpenPalette={() => openPalette("resource")}
+          onOpenClusterPalette={() => openPalette("cluster")}
           activeNamespace={activeWs.namespace || "All"}
           onNamespaceChange={setNamespace}
           data={data}
