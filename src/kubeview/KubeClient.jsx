@@ -599,7 +599,6 @@ export default function KubeClient() {
         <TopBar
           crumbs={crumbs}
           onOpenPalette={() => openPalette("resource")}
-          onOpenClusterPalette={() => openPalette("cluster")}
           activeNamespace={activeWs.namespace || "All"}
           onNamespaceChange={setNamespace}
           data={data}

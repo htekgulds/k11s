@@ -1,4 +1,4 @@
-import { Boxes, Server, RefreshCw, Moon, Sun, ChevronRight } from "lucide-react";
+import { Boxes, RefreshCw, Moon, Sun, ChevronRight } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { Kbd, Tip } from "../../components/ui/Kbd";
 import { NamespaceSwitcher } from "./NamespaceSwitcher";
@@ -7,7 +7,6 @@ import { NamespaceSwitcher } from "./NamespaceSwitcher";
 export function TopBar({
   crumbs,
   onOpenPalette,
-  onOpenClusterPalette,
   activeNamespace,
   onNamespaceChange,
   data,
@@ -48,13 +47,6 @@ export function TopBar({
         <span className="flex-1 text-left truncate">Go to resource…</span>
         <Kbd keys="Ctrl K" />
       </button>
-      {onOpenClusterPalette && (
-        <Tip label="Switch cluster (Ctrl Shift K)">
-          <button type="button" onClick={onOpenClusterPalette} className="btn-icon ml-1.5">
-            <Server size={16} />
-          </button>
-        </Tip>
-      )}
 
       <div className="ml-auto flex items-center gap-1.5">
         <NamespaceSwitcher activeNamespace={activeNamespace} onNamespaceChange={onNamespaceChange} data={data} />
